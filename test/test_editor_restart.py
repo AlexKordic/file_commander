@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import time
 import socket
 import subprocess
 import sys
@@ -34,6 +35,7 @@ def real_restart(binary):
         source = root / "source.txt"; source.write_text("ORIGINAL\n")
         pidfile = root / "runtime/fresh/restart-test.pid"
         client = None
+        incomplete = []
         try:
             assert prepare(binary, root, env).returncode == 0
             assert not pidfile.exists(), "Preparing an absent editor spawned a backend"
@@ -45,6 +47,33 @@ def real_restart(binary):
             client.wait_text(b"ORIGINAL")
             os.write(client.master, b"RESTART_DIRTY_")
             client.wait_text(b"RESTART_DIRTY_")
+            # Reproduce tmp_cleaner deleting the marker while a dirty editor is still serving clients.
+            control_path = root / "runtime/fresh/restart-test.ctrl.v2.sock"
+            data_path = root / "runtime/fresh/restart-test.data.v2.sock"
+            for endpoint, payload in [(control_path, b""), (control_path, b"FR"), (data_path, b"FRS2")]:
+                stream = socket.socket(socket.AF_UNIX); stream.connect(str(endpoint)); stream.sendall(payload)
+                incomplete.append(stream)
+            # A paired but incomplete Hello must not block the live editor either.
+            token = os.urandom(16)
+            for endpoint in [control_path, data_path]:
+                stream = socket.socket(socket.AF_UNIX); stream.connect(str(endpoint)); stream.sendall(b"FRS2\x01" + token)
+                if endpoint == control_path: stream.sendall(b'{"type":"hello",')
+                incomplete.append(stream)
+            started = time.monotonic()
+            for _ in range(8):
+                pidfile.unlink(missing_ok=True)
+                answer = subprocess.run([str(binary), "--cmd", "session", "ensure", "restart-test"],
+                                        cwd=root, env=env, capture_output=True, timeout=4)
+                assert answer.returncode == 0, answer.stderr
+            assert time.monotonic() - started < 8, "Liveness checks stalled behind incomplete clients"
+            os.write(client.master, b"AFTER_PROBES_")
+            client.wait_text(b"AFTER_PROBES_")
+            eventually(lambda: pidfile.exists())
+            assert int(pidfile.read_text()) == pid, "Probe spawned a replacement backend"
+            for stream in incomplete: stream.close()
+            incomplete.clear()
+            print("PASS missing PID and incomplete sockets preserve editing, probes and PID repair")
+
             blocked = prepare(binary, root, env)
             assert blocked.returncode == 1 and b"Detach other editor clients" in blocked.stderr, blocked
             assert int(pidfile.read_text()) == pid
@@ -69,6 +98,7 @@ def real_restart(binary):
             client = Client(binary, root, env, "restart-test")
             client.wait_text(b"RESTART_UNTITLED_")
             client.detach(); client = None
+            pidfile.unlink(missing_ok=True)
             result = prepare(binary, root, env)
             assert result.returncode == 0, result.stderr
             assert not pidfile.exists(), "Restart reported success before backend shutdown"
@@ -84,6 +114,7 @@ def real_restart(binary):
             client.detach(); client = None
             print("PASS restart restores dirty and untitled tabs; failed checkpoints and active clients retain the backend")
         finally:
+            for stream in incomplete: stream.close()
             if client: client.stop()
             if pidfile.exists():
                 try: os.kill(int(pidfile.read_text()), signal.SIGKILL)

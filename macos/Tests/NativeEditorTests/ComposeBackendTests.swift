@@ -1277,7 +1277,7 @@ final class ComposeBackendTests: XCTestCase {
   @MainActor
   private func attach(_ backend: ComposeBackend, file: URL, editor: NativeEditor, requireTables: Bool = true,
                       requirePreview: Bool = true) async throws {
-    let control = backend.root.appendingPathComponent("runtime/fresh/\(backend.name).ctrl.sock")
+    let control = backend.root.appendingPathComponent("runtime/fresh/\(backend.name).ctrl.v2.sock")
     try await eventually(nil, "private server control socket") { backend.server.isRunning && FileManager.default.fileExists(atPath: control.path) }
     let result = try await backend.command(["ensure", backend.name])
     let record = try XCTUnwrap(try JSONSerialization.jsonObject(with: result) as? [String: Any])

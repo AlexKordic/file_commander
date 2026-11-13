@@ -14,6 +14,7 @@
     "fc.dependency_rebuild",
     "fc.terminal.input_resize",
     "fc.extended.editor_restart",
+    "fc.extended.editor_ipc",
     "fc.remote.filesystem",
     "fc.remote.protocol",
     "fc.remote.protocol_python",

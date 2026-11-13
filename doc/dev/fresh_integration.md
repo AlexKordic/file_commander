@@ -24,20 +24,37 @@ recovery. FC never closes a tab or writes a file on the editor's behalf.
 
 ## Pinned revision
 
-FC builds Fresh from revision `ea1d2d3c4210483c55ec9d2ab3d616ed5605b1bb` on
-the `fc_main` branch of the FC fork. Its upstream base is
-`b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40
-upstream commits; FC's integration commits sit on top. The pinned Rust
-toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout).
-`dependencies.json` holds the authoritative values. The fork's changes, the
-bundle and the source-reconstruction steps are described in
-[dependencies/README.md](../../dependencies/README.md); licensing is in
-[THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
+FC builds Fresh from revision `2a9c619ee3f19148aadd6a91ac73e770cac3e589` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 A backend at this revision reports IPC protocol 4, FC integration level 1, the
 `fc_restart` and `fc_locations` capabilities, and, for an FC session, its scene
 socket in `fc_scene` (see [Handshake and capabilities](#handshake-and-capabilities)
 and [Scene channel](#scene-channel)).
+
+## Backend admission and runtime storage
+
+The pinned Fresh revision includes the IPC reliability fixes described here. The [dependency bundle](../../dependencies/README.md) contains the committed source. These changes preserve the JSON control protocol version and the scene protocol.
+
+New backends listen on `<name>.ctrl.v2.sock` and `<name>.data.v2.sock`. Each stream sends the binary `FRS2` preamble, an attach opcode and the same random 128-bit token. The listener pairs matching tokens regardless of arrival order. A probe opcode on the control socket echoes its nonce and needs no data connection. Both accepts are nonblocking; pending streams have a three-second deadline and a shared limit of 64, with at most eight accepts per endpoint per editor tick. Up to 16 paired connections may wait for a bounded, 64 KiB Hello. Incomplete or disconnected peers cannot stop editing or periodic checkpoints. Initial replies are nonblocking; a peer that cannot receive them is disconnected.
+
+Unix sockets live in the private `$XDG_RUNTIME_DIR/fresh` directory when configured, otherwise `$HOME/.fresh/run`, with mode `0700` and ownership checks. Long session names use a stable hash to keep socket addresses short. Session discovery still finds old `/tmp/fresh-<uid>` backends. The new client uses the old transport for those sessions and connects both streams for a legacy liveness probe, so it can checkpoint and restart an existing backend before switching to the new transport. Unix backends also install compatibility aliases at the old endpoint names, including the previous default directory. Old clients detect the existing backend and receive an explicit transport error directing them to the matching executable; they cannot silently start a competing editor against its workspace. These aliases do not enable the old transport, and their control-only probes are dropped safely.
+
+A backend repairs its missing PID marker periodically and when admitting a client. PID markers are advisory: responsive sockets work without them. Timeouts, denied access and incomplete endpoint sets never authorize deletion of sockets or replacement of a live backend. The existing startup lock still serializes launchers.
+
+Server logging defaults to INFO; `RUST_LOG` overrides the filter, including explicit DEBUG. The detached server collects tracing, raw stderr, startup messages and panics through one rotating writer: at most three files of 10 MiB per backend. A shared 200 MiB budget reclaims older archives and dead-server logs; active logs are never unlinked, and new bytes are discarded when live logs leave no room. These limits apply to rebuilt backends; existing backends keep their original logging until restarted. Log names remain `fresh-server-<pid>.log`, with `.1` and `.2` archives.
+
+The regression tests cover token interleaving, orphan and partial streams, admission limits, deadlines, missing PID markers during dirty editing, checkpoint restart, legacy migration and raw stderr rotation. Run:
+
+```sh
+# From the Fresh checkout:
+cargo test --locked -p fresh-editor --features web --lib server::
+cargo test --locked -p fresh-editor --features web --lib services::server_log
+# From FC, using the rebuilt backend:
+python3 test/test_editor_restart.py /path/to/fresh
+python3 test/test_editor_ipc.py /path/to/fresh --legacy-binary /path/to/previous/fresh
+```
+
+Use only disposable test sessions for the legacy test. Upgrading a real backend still requires **Restart editor backend** after installing the new app.
 
 ## Building and packaging
 

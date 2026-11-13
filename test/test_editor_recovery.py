@@ -93,11 +93,11 @@ def main():
              "import subprocess,sys,time; r=subprocess.run(sys.argv[1:]); "
              "print(r.returncode,flush=True); time.sleep(60)",
              str(binary), "--cmd", "session", "open-file", session, *map(str, files)],
-            cwd=root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            cwd=root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             start_new_session=True)
         try:
             concurrent = subprocess.run([str(binary), "--cmd", "session", "open-file", session, *map(str, files)],
-                                        cwd=root, env=env, capture_output=True, timeout=15)
+                                        cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
             assert select.select([opener.stdout], [], [], 15)[0], "Opener did not finish"
             initial_code = int(opener.stdout.readline().strip())
             assert sorted([initial_code, concurrent.returncode]) == [0, 0], "Concurrent launch started multiple backends"
