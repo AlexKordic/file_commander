@@ -39,10 +39,11 @@ can't be opened; copy them out of the archive first.
 
 ## Markdown Compose
 
-For a Markdown file, press `Ctrl+P` in Fresh, type `>` to show commands, and
-choose **Markdown: Toggle Compose/Preview**. Run the command again to return to
-the source view. Compose edits the same Markdown buffer: saving, undo, editor
-tabs and `F10` switching work as usual.
+New `.md` and `.markdown` tabs open in Compose/Preview by default, including uppercase extensions and files on SSH hosts. Compose edits the same Markdown buffer: saving, undo, editor tabs and `F10` switching work as usual.
+
+Press `Ctrl+P` in Fresh, type `>` to show commands, and choose **Markdown: Toggle Compose/Preview** to switch the current view between preview and source. That view keeps your choice when you switch tabs or panes and when the session is restored. Two panes showing the same file can use different modes. Closing and reopening a tab applies the default again.
+
+**Markdown: Toggle Compose/Preview (All Files)** changes the current pane's open Markdown tabs and the default for future views. The preference is saved across sessions. Existing profiles that explicitly selected a Source default keep it; enable the All Files command to select preview for that profile. Older restored tabs retain their saved mode. If the Markdown plugin is disabled, files open as source.
 
 The macOS app uses rich Compose by default, with proportional prose, larger
 headings, editable measured tables and inline PNG/JPEG images. Prose wraps to

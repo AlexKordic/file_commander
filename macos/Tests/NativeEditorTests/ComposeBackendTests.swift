@@ -140,7 +140,7 @@ final class ComposeBackendTests: XCTestCase {
     let editor = NativeEditor(pasteboard: BackendPasteboard(), environment: [:]); defer { editor.detachAll() }
     let file = backend.root.appendingPathComponent("default-compose.md")
     try Data("# Default native Compose\n\n| Name | Value |\n| --- | --- |\n| café | 東京 |\n".utf8).write(to: file)
-    try await attach(backend, file: file, editor: editor)
+    try await attach(backend, file: file, editor: editor, enableComposeIfNeeded: false)
     let grid = try XCTUnwrap(editor.grid), pane = try XCTUnwrap(grid.focusedCompose)
     XCTAssertNotNil(grid.composePreviewController)
     XCTAssertFalse(pane.layout.text.tables.isEmpty)
@@ -1276,7 +1276,7 @@ final class ComposeBackendTests: XCTestCase {
 
   @MainActor
   private func attach(_ backend: ComposeBackend, file: URL, editor: NativeEditor, requireTables: Bool = true,
-                      requirePreview: Bool = true) async throws {
+                      requirePreview: Bool = true, enableComposeIfNeeded: Bool = true) async throws {
     let control = backend.root.appendingPathComponent("runtime/fresh/\(backend.name).ctrl.v2.sock")
     try await eventually(nil, "private server control socket") { backend.server.isRunning && FileManager.default.fileExists(atPath: control.path) }
     let result = try await backend.command(["ensure", backend.name])
@@ -1286,7 +1286,7 @@ final class ComposeBackendTests: XCTestCase {
     _ = try await backend.command(["open-file", backend.name, file.path])
     editor.attach(socketPath: path, app: nil)
     try await eventually(editor, "connected native editor") { editor.connected && !editor.store.panes.isEmpty }
-    if !editor.store.panes.contains(where: { $0.hasCompose && $0.compose.keyboard }) {
+    if enableComposeIfNeeded && !editor.store.panes.contains(where: { $0.hasCompose && $0.compose.keyboard }) {
       editor.send(.action(name: "markdownToggleCompose", argsJson: ""))
     }
     if !requirePreview {

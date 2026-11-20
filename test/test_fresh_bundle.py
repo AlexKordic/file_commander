@@ -12,7 +12,8 @@ bundle = repo / spec["bundle"]
 assert hashlib.sha256(bundle.read_bytes()).hexdigest() == spec["bundle_sha256"]
 with tempfile.TemporaryDirectory(prefix="fc-fresh-bundle-") as directory:
     def git(*args):
-        return subprocess.check_output(["git", "-C", directory, *args], text=True, stderr=subprocess.PIPE)
+        # Keep background maintenance from recreating pack files during fixture cleanup.
+        return subprocess.check_output(["git", "-c", "gc.auto=0", "-c", "maintenance.auto=false", "-C", directory, *args], text=True, stderr=subprocess.PIPE)
     git("init", "--quiet")
     git("fetch", "--quiet", "--depth=1", str(Path(sys.argv[1]).resolve()), spec["base_revision"])
     git("checkout", "--quiet", "--detach", "FETCH_HEAD")

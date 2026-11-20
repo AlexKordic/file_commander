@@ -24,12 +24,20 @@ recovery. FC never closes a tab or writes a file on the editor's behalf.
 
 ## Pinned revision
 
-FC builds Fresh from revision `2a9c619ee3f19148aadd6a91ac73e770cac3e589` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
+FC builds Fresh from revision `000cfa4ce0451cde85c0d527ececb6f290f683b4` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 A backend at this revision reports IPC protocol 4, FC integration level 1, the
 `fc_restart` and `fc_locations` capabilities, and, for an FC session, its scene
 socket in `fc_scene` (see [Handshake and capabilities](#handshake-and-capabilities)
 and [Scene channel](#scene-channel)).
+
+## Default Markdown view
+
+Fresh resolves the default once for each new Markdown view. An unset `markdown_compose` plugin `globalComposeEnabled` preference means preview; an explicitly saved boolean wins. The mode is initialized before the focus snapshot and render, once the plugin's Compose command is registered. Disabled or unavailable plugins leave the buffer in source mode. The plugin reapplies formatting to composing views on activation and never promotes an already chosen Source view back to preview.
+
+`BufferViewState.view_mode_initialized` records that a pane/tab has chosen its mode, including manual changes and the initial default. The mode and initialization state are captured per file in the workspace. A missing initialization field in an older workspace preserves its restored mode; a new background tab saved with initialization false resolves its default when first shown. Closing a tab discards its view state. The All Files command is an explicit bulk operation and persists the preference for future views.
+
+The native renderer keeps the existing rich typography, images, table layout and available-window-width behavior. The default does not introduce a new width limit. `ComposeBackendTests.testNormalLaunchUsesRichComposeAndMeasuredTablesWithoutEnvironmentFlags` opens a new Markdown file without the test helper enabling Compose. Fresh's `markdown_preview_default` integration tests cover defaults, saved preferences, uppercase extensions, source overrides, independent panes, close/reopen and restoration of foreground and background tabs. Legacy opt-in Compose tests use an explicitly saved Source-default fixture.
 
 ## Backend admission and runtime storage
 
