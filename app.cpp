@@ -118,7 +118,7 @@ Panel::Panel(Filepath location, TargetFunc get_target, ExecuteOnUiThread e, Dire
   _state->stop_loading        = [this] { cancel_loading(); };
   _state->action.show_dialog  = [this]() {
     const auto& name = _state->action.dialog;
-    if (name == "Mkdir" || name == "Rename" || name == "Move" || name == "Delete") {
+    if (name == "NewFile" || name == "Mkdir" || name == "Rename" || name == "Move" || name == "Delete") {
       auto error = archive_mutation_error(dir.path);
       if (!error.empty()) {
         file_operations().report_error(error);
@@ -139,6 +139,7 @@ Panel::Panel(Filepath location, TargetFunc get_target, ExecuteOnUiThread e, Dire
   }));
   // register dialogs
   _overlay_dialogs["Mkdir"]           = std::make_shared<MkdirDialog>(_state);
+  _overlay_dialogs["NewFile"]         = std::make_shared<NewFileDialog>(_state);
   _overlay_dialogs["Extract"]         = std::make_shared<ExtractDialog>(_state);
   _overlay_dialogs["Rename"]          = std::make_shared<RenameDialog>(_state);
   _overlay_dialogs["Copy"]            = std::make_shared<CopyDialog>(_state);
@@ -672,6 +673,7 @@ Element JobProgressBar::render() {
     });
   } break;
   case JobInstructions::Type::MKDIR:
+  case JobInstructions::Type::CREATE_FILE:
   case JobInstructions::Type::RENAME:
   case JobInstructions::Type::CLIPBOARD:
   case JobInstructions::Type::MOVE: {
@@ -852,7 +854,15 @@ void FileCommander::load_settings(bool restore_paths) {
     }
     const auto& s = *settings;
     std::string error;
-    if (!apply_key_bindings(s.key_bindings, error)) throw std::runtime_error(error);
+    const auto new_file_key = commands().find_by_id("new_file")->key;
+    const bool legacy_shift_f4 = !s.key_bindings.contains("new_file") && std::any_of(s.key_bindings.begin(), s.key_bindings.end(), [](const auto& entry) {
+      return event_from_string(entry.second) == Event::Special("\x1b[1;2S");
+    });
+    if (legacy_shift_f4) commands().set_key("new_file", Event::Custom);
+    if (!apply_key_bindings(s.key_bindings, error)) {
+      commands().set_key("new_file", new_file_key);
+      throw std::runtime_error(error);
+    }
     auto apply = [](Panel& panel, const PanelSettings& p) {
       panel.dir.order_by = p.sort;
       panel.dir._sort();
@@ -994,13 +1004,15 @@ void FileCommander::register_commands() {
   };
   for (const auto& command : commands().list_all()) {
     if (command.kind == CommandKind::SHOW_DIALOG) {
+      std::function<bool()> available = command.scope == CommandScope::PANEL ? std::function<bool()>(panel_ready) : std::function<bool()>(ready);
+      if (command.id == "new_file") available = [this, panel_ready] { return panel_ready() && !is_archive_path(focused_panel().dir.path); };
       add(
         command.id,
         [this, command] {
           if (command.scope == CommandScope::PANEL) focused_panel().execute_dialog_command(command.dialog);
           else show_dialog(command.dialog);
         },
-        command.scope == CommandScope::PANEL ? std::function<bool()>(panel_ready) : std::function<bool()>(ready));
+        std::move(available));
     } else if (command.scope == CommandScope::PANEL) {
       handlers[command.id] = {[this, id = command.id] { return focused_panel().execute_file_command(id); }, panel_ready};
     }
@@ -1106,6 +1118,11 @@ FileCommander::FileCommander(Filepath l, Filepath r, ExecuteOnUiThread exec, std
   for (auto* panel : {&left, &right}) {
     panel->get_shared_state()->emit             = emit;
     panel->get_shared_state()->dispatch_command = [this](const auto& id) { return execute_command(id); };
+    panel->get_shared_state()->open_file_in_editor = [this](const Filepath& path) {
+      std::string error = archive_mutation_error(path);
+      if (error.empty()) _editor_manager.open_files_in_last_session({path}, error);
+      return error;
+    };
   }
   file_operations().set_event_sink(emit);
   register_commands();
@@ -1251,6 +1268,7 @@ void FileCommander::save_theme_colors() {
 }
 
 bool FileCommander::handle_global_shortcuts(Event event) {
+  if (event == Event::Special("\x1b[14;2~")) event = Event::Special("\x1b[1;2S");
   // Update progress bar visibility on Custom events
   // (worker thread posts Event::Custom on job progress/completion)
   if (event == Event::Custom) {

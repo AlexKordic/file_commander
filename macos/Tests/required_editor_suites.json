@@ -48,5 +48,6 @@
   "NativeEditorTests.ComposeInputTests",
   "NativeEditorTests.ComposeInputSnapshotTests",
   "NativeEditorTests.ComposePreviewTests",
-  "NativeEditorTests.ComposePreferencesTests"
+  "NativeEditorTests.ComposePreferencesTests",
+  "NativeEditorTests.NewFileWorkflowTests"
 ]

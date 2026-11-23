@@ -61,6 +61,7 @@ These act on the focused panel.
 | `Ctrl+B` | `open_bookmarks` | Bookmarks: save and reopen local, SSH and archive locations. |
 | `Ctrl+K` | `edit_theme_colors` | Edit the theme colors. |
 | `F4` | `open_in_editor` | Open the selected files (or the focused directory) in the editor. |
+| `Shift+F4` | `new_file` | Create a named empty file in the active pane's folder and open it in the editor. |
 | `F10` | `switch_to_file_commander` | Switch to the editor. The same key in the editor returns to FC. |
 | `Ctrl+Y` | `switch_editor_prev` | Alternative key for switching to the editor. |
 | `Ctrl+U` | `switch_editor_next` | Alternative key for switching to the editor. |

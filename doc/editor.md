@@ -14,8 +14,11 @@ it from source with a few integration changes; see
 | Key | Action |
 | --- | --- |
 | `F4` | Open the selected files (or the focused file) as editor tabs. A file that is already open gets its existing tab. On a directory, `F4` opens it as the editor's workspace folder. |
+| `Shift+F4` | Name and create an empty file in the active pane's folder, then open it as an editor tab. |
 | `F10` | Switch to the editor. Press `F10` in the editor to come back to FC. |
 | `Ctrl+Y`, `Ctrl+U` | Alternative keys for switching to the editor. |
+
+**New File…** is also in the File menu and command palette. Its dialog shows the destination folder and focuses the filename field. Enter or **OK** creates the file; Escape or **Cancel** dismisses the dialog. Files and folders that already have that name are never replaced. This works in local and SSH tabs, including an empty folder; archives are read-only. If the editor cannot open the created file, **Retry Opening Editor** retries that step without recreating the file. Cancelling an operation that has already created its file leaves the file on disk.
 
 Coming back to FC only hides the editor. Its tabs, unsaved changes, cursor
 positions and undo history stay as they are, and they are there again on the

@@ -253,6 +253,13 @@ public final class Engine {
   }
   public func submitDelete(_ sources: [String], side: Int) -> Submitted { submitted(fce.submit_delete(Engine.cxx(sources), Int32(side))) }
   public func submitMkdir(in folder: String, name: String) -> Submitted { submitted(fce.submit_mkdir(std.string(folder), std.string(name))) }
+  public struct CreatedFileSubmission { public var error: String?; public var job: UInt64; public var path: String }
+  public func submitNewFile(in folder: String, name: String) -> CreatedFileSubmission {
+    let result = fce.submit_new_file(std.string(folder), std.string(name))
+    drain()
+    let error = String(result.error)
+    return CreatedFileSubmission(error: error.isEmpty ? nil : error, job: result.job, path: String(result.path))
+  }
   public func submitRename(_ sources: [String], names: [String]) -> Submitted {
     submitted(fce.submit_rename(Engine.cxx(sources), Engine.cxx(names)))
   }
@@ -321,6 +328,7 @@ public final class Engine {
   // MARK: Editor
 
   public func openInEditor() -> String? { message(fce.open_in_editor()) }
+  public func openFileInEditor(_ path: String, side: Int) -> String? { message(fce.open_file_in_editor(std.string(path), Int32(side))) }
   public func switchToEditor() -> String? { message(fce.switch_to_editor()) }
   /// 0 ready, 1 needs confirmation for a legacy checkpoint, 2 failed.
   public func restartEditor(allowLegacy: Bool) -> (status: Int, error: String) {

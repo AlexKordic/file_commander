@@ -49,6 +49,20 @@ import Testing
   #expect(made.error == nil)
   await settle("mkdir finished") { engine.jobDetail(made.job).info.state == "completed" }
 
+  requests.removeAll()
+  #expect(engine.execute("new_file"))
+  #expect(requests.first?.name == "NewFile")
+  #expect(requests.first?.origin == photos.path)
+  let created = engine.submitNewFile(in: photos.path, name: "new café.md")
+  #expect(created.error == nil)
+  await settle("new file finished") { engine.jobDetail(created.job).info.state == "completed" }
+  #expect(created.path == photos.appendingPathComponent("new café.md").path)
+  #expect((try Data(contentsOf: URL(fileURLWithPath: created.path))).isEmpty)
+  let collision = engine.submitNewFile(in: photos.path, name: "notes.txt")
+  await settle("new file conflict finished") { engine.jobDetail(collision.job).info.stopped }
+  #expect(engine.jobDetail(collision.job).info.state == "completed_with_errors")
+  #expect(try String(contentsOf: photos.appendingPathComponent("notes.txt"), encoding: .utf8) == "notes.txt")
+
   engine.setTransferRate(1_048_576, persist: false)
   #expect(engine.transferRate == 1_048_576)
   #expect(engine.palette("ssh").first == "connect_ssh")

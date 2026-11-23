@@ -104,6 +104,77 @@ void commands() {
   require(fs::exists(f / "config" / "file_commander" / "settings.json"), "settings must be saved");
 }
 
+void new_file() {
+  Fixture f;
+  fs::create_directories(f / "left");
+  fs::create_directories(f / "right");
+  write(f / "left/marked.txt", "keep this selection");
+  setenv("XDG_CONFIG_HOME", (f / "config").c_str(), 1);
+  setenv("FC_FRESH_FAKE_LOG", (f / "fresh.log").c_str(), 1);
+  setenv("FC_FRESH_BIN", (std::string(FC_TEST_SOURCE_DIR) + "/test/fakes/fresh_fake.sh").c_str(), 1);
+  fce::StartOptions options;
+  options.left = (f / "left").native(); options.right = (f / "right").native(); options.restore = false;
+  auto started = fce::start(options);
+  require(started.ok, "new file engine start: " + started.error);
+  auto settle = [&](auto predicate, const std::string& message) {
+    until([&] { fce::drain(); return predicate(); }, message);
+  };
+  settle([&] { return !fce::pane(0).loading && !fce::pane(1).loading; }, "new file panes not loaded");
+  require(fce::glob_select(0, "marked*", true) == 1, "new file selection fixture");
+  fce::set_filter(0, "marked");
+  for (const auto& name : std::vector<std::string>{"", ".", "..", "a/b", "/absolute", std::string("bad\0name", 8)}) {
+    auto invalid = fce::submit_new_file(options.left, name);
+    require(!invalid.error.empty() && !invalid.job, "invalid new file name was queued");
+  }
+  auto archive = fce::submit_new_file(archive_root(f / "fake.zip").native(), "new.md");
+  require(!archive.error.empty() && !archive.job, "archive accepted new file creation");
+  auto create = [&](const std::string& name, bool success = true, std::string directory = "") {
+    auto result = fce::submit_new_file(directory.empty() ? options.left : directory, name);
+    require(result.error.empty() && result.job, "valid new file was not queued: " + result.error);
+    settle([&] { return fce::job_detail(result.job).info.stopped; }, "new file job did not stop");
+    auto detail = fce::job_detail(result.job);
+    require(detail.info.type == "CREATE_FILE", "new file activity type missing");
+    require(detail.info.state == (success ? "completed" : "completed_with_errors"), "new file state: " + detail.info.state);
+    return result;
+  };
+  auto created = create("new café file.md");
+  require(fs::file_size(Filepath(created.path)) == 0 && !fs::exists(f / "fresh.log"), "creation was not empty or opened before UI completion");
+  create("new café file.md", false);
+  require(fs::file_size(Filepath(created.path)) == 0, "collision changed the existing empty file");
+  create("marked.txt", false);
+  require(read(f / "left/marked.txt") == "keep this selection", "collision truncated selected data");
+  fs::create_directory(f / "left/folder");
+  create("folder", false);
+  fs::create_symlink("marked.txt", f / "left/link");
+  fs::create_symlink("missing.txt", f / "left/dangling");
+  create("link", false); create("dangling", false);
+  require(fs::is_symlink(f / "left/link") && fs::is_symlink(f / "left/dangling") && !fs::exists(f / "left/missing.txt"), "exclusive creation followed a symlink");
+  fs::permissions(f / "left/folder", fs::owner_read | fs::owner_exe);
+  create("denied.md", false, (f / "left/folder").native());
+  fs::permissions(f / "left/folder", fs::owner_all);
+  require(!fs::exists(f / "left/folder/denied.md"), "permission failure created a file");
+  fce::set_focused_side(1);
+  require(fce::execute("new_file"), "new file is unavailable in an empty pane");
+  auto changes = fce::drain();
+  require(changes.dialogs.size() == 1 && changes.dialogs[0].origin == options.right && changes.dialogs[0].selected.empty(), "empty pane dialog captured the wrong directory");
+  auto empty_pane = create("empty-pane.md", true, options.right);
+  require(fs::file_size(Filepath(empty_pane.path)) == 0, "empty pane creation failed");
+  setenv("FC_FRESH_FAKE_OPEN_RC", "1", 1);
+  require(!fce::open_file_in_editor(created.path, 0).empty(), "editor failure was hidden");
+  settle([&] { return fce::row_named(0, "new café file.md") >= 0; }, "new file was hidden by the previous filter");
+  write(Filepath(created.path), "keep after editor failure");
+  unsetenv("FC_FRESH_FAKE_OPEN_RC");
+  fce::set_filter(0, "file");
+  require(fce::open_file_in_editor(created.path, 0).empty(), "created file retry could not open");
+  require(fce::pane(0).filter == "file", "opening the created file discarded a matching filter");
+  require(read(Filepath(created.path)) == "keep after editor failure", "editor retry recreated the file");
+  const auto editor_log = read(f / "fresh.log");
+  require(editor_log.find("[" + fs::canonical(Filepath(created.path)).native() + "]") != std::string::npos && editor_log.find("[" + fs::canonical(f / "left/marked.txt").native() + "]") == std::string::npos,
+          "editor opened the selection instead of the new path: " + editor_log);
+  require(!fs::exists(f / ("config/file_commander/transfers/" + std::to_string(created.job) + ".plan.json")), "new file must not be replayable transfer recovery");
+  fce::stop();
+}
+
 void rate() {
   Fixture f;
   write(f / "big.bin", std::string(3 * 1024 * 1024, 'x'));
@@ -240,7 +311,7 @@ int main(int argc, char** argv) {
     n();                                                                                                                                                       \
     found = true;                                                                                                                                              \
   }
-    RUN(panes) RUN(commands) RUN(rate) RUN(engine) RUN(editor)
+    RUN(panes) RUN(commands) RUN(rate) RUN(engine) RUN(editor) RUN(new_file)
     if (name == "large") {  // Not part of "all": it writes 100,000 files.
       large();
       found = true;

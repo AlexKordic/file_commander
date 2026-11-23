@@ -68,6 +68,19 @@ struct Files : Dialog {
   std::function<Element()> debug_info;
 };
 
+struct NewFileDialog : Dialog {
+  std::string name, error, ok_label = "   OK   ";
+  Filepath origin, created_path;
+  Component textbox, button_ok, button_close;
+  explicit NewFileDialog(PanelSharedState::P s);
+  void OnShow() override;
+  void OnHide() override { cancel_submission(); }
+  void ok();
+  void cancel();
+  void open_editor();
+  Element render();
+};
+
 struct MkdirDialog : Dialog {
   std::string new_dir_name;
   std::string error;

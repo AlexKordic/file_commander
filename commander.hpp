@@ -162,6 +162,7 @@ class Dir : public PanelViewState {
   void  sort_toggle_size_direction();
   void  sort_toggle_time_direction();
   void  apply_filter(std::string must_contain, bool force = false);
+  bool  matches_filter(const std::string& filename) const;
   void  clear_selection();
   void  select_all();
   void  item_toggle_select(int index);

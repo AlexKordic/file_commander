@@ -122,6 +122,7 @@ public struct JobInfo: Hashable, Sendable, Identifiable {
     case "ARCHIVE": return "Create archive"
     case "EXTRACT": return "Extract"
     case "MKDIR": return "New folder"
+    case "CREATE_FILE": return "New file"
     case "RENAME": return "Rename"
     case "CLIPBOARD": return "Clipboard"
     default: return type.capitalized

@@ -339,6 +339,20 @@ int main(int argc, char **argv) {
     created = true;
     auto jobs = make_file_jobs();
     jobs->enable_recovery(local / "journal");
+    {
+      auto plan = std::make_shared<OperationPlan>(create_file_plan(remote, "new café file.md"));
+      auto made = std::make_shared<JobSpec>(plan);
+      require(jobs->add_job(made) > 0, "Remote new file was not queued");
+      done(*jobs, made);
+      require(!made->_journal && RemoteFS::inspect(remote / "new café file.md").size == 0, "Remote new file was not empty or was journaled for replay");
+      RemoteFS::write(remote / "new café file.md", 0, "preserve remote content");
+      auto collision = std::make_shared<JobSpec>(plan);
+      jobs->add_job(collision);
+      test::until([&] { return collision->is_stopped(); }, "Remote creation conflict did not finish");
+      require(collision->_state == JobState::COMPLETED_WITH_ERRORS && RemoteFS::read(remote / "new café file.md", 0, 100) == "preserve remote content", "Remote creation truncated an existing file");
+      RemoteFS::remove(remote / "new café file.md");
+      jobs->clear_errors();
+    }
     std::string data(2 * 1024 * 1024 + 17, 'x');
     data[0] = '\0';
     test::write(local / "alpha", data);

@@ -413,6 +413,8 @@ CommandArgs::P Dir::take_selected() {
   return s;
 }
 
+bool Dir::matches_filter(const std::string& filename) const { return filter_match(filename, filter.phrase); }
+
 void Dir::apply_filter(std::string must_contain, bool force) {
   must_contain = to_lower(must_contain);
   if (!force && must_contain == filter.phrase) return;

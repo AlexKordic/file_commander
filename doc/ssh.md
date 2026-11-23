@@ -116,6 +116,8 @@ longer need to recover that transfer.
 
 ## Editing remote files
 
+**New File…** (`Shift+F4`) creates an empty file in the active remote folder and opens that exact remote path in the shared editor. The filename dialog stays responsive during SSH work, and existing files are never overwritten.
+
 `F4` on a remote file opens it in the same editor as your local files. The
 editor reads and saves directly over SSH; there are no local temporary copies.
 Whether you can save is decided by your remote account's permissions. See

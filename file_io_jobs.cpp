@@ -438,10 +438,10 @@ class ThreadedFileJobs : public FileJobs {
     uint64_t id    = _next_job_id.fetch_add(1);
     job->_job_id   = id;
     job->_queued_time = now();
-    // Copies out of an archive keep no journal: after a crash they are simply extracted again.
-    const bool from_archive = job->_type == OperationType::EXTRACT ||
+    // Archive extraction can start again; exclusive file creation is never replayed after a crash.
+    const bool skip_recovery = job->_type == OperationType::EXTRACT || job->_type == OperationType::CREATE_FILE ||
                               std::any_of(job->_plan->steps.begin(), job->_plan->steps.end(), [](const auto& op) { return is_archive_path(op.source); });
-    try { if (!_journal_directory.empty() && !from_archive) job->_journal = TransferJournal::create(_journal_directory, *job); }
+    try { if (!_journal_directory.empty() && !skip_recovery) job->_journal = TransferJournal::create(_journal_directory, *job); }
     catch (const std::exception& e) { report_error("[Transfer journal] " + std::string(e.what())); return 0; }
     bind_updates(job);
     { std::lock_guard lock(_m); _jobs_by_id[id]=job; }
@@ -717,6 +717,8 @@ class ThreadedFileJobs : public FileJobs {
       } else if (validate_mutation_paths(_active_job.get())) {
         if (_active_job->_type == OperationType::EXTRACT)
           run_extract(_active_job.get());
+        else if (_active_job->_type == OperationType::CREATE_FILE)
+          run_small(_active_job.get());
         else if (std::any_of(_active_job->_plan->steps.begin(), _active_job->_plan->steps.end(),
                         [](const auto &op) { return is_archive_path(op.source); }))
           run_archive_copy(_active_job.get());
@@ -742,6 +744,7 @@ class ThreadedFileJobs : public FileJobs {
           case JobSpec::Type::CLIPBOARD:
             run_small(_active_job.get());
             break;
+          case JobSpec::Type::CREATE_FILE:
           case JobSpec::Type::EXTRACT:  // Dispatched above.
             break;
           }
@@ -1432,6 +1435,10 @@ class ThreadedFileJobs : public FileJobs {
       if(job->_cancel_requested || !wait_for_resume(job)) {job->_state=JobState::CANCELLED;return;}
       const auto& op=job->_plan->steps[i]; error_code ec;std::string message;
       switch(op.kind) {
+        case Operation::Kind::CreateFile:
+          try { RemoteFS::write(op.destination, 0, {}, true); }
+          catch (const std::exception& error) { message = error.what(); }
+          break;
         case Operation::Kind::CreateDirectory:
           if(!boost::filesystem::create_directory(op.destination,ec) && !ec) message="already exists";break;
         case Operation::Kind::RenameEntry:

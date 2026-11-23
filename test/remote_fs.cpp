@@ -18,6 +18,10 @@ int main(int argc, char **argv) {
             "Remote root escaped");
     RemoteFS::mkdir(root);
     made = true;
+    auto empty = root / "empty café.md";
+    RemoteFS::write(empty, 0, {}, true);
+    require(RemoteFS::inspect(empty).exists && RemoteFS::inspect(empty).size == 0, "Empty remote creation failed");
+    RemoteFS::remove(empty);
     auto a = root / "alpha file\n.txt", b = root / "beta.txt", link = root / "link";
     std::string text("remote\0bytes\n", 13);
     RemoteFS::write(a, 0, text, true);

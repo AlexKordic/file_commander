@@ -20,7 +20,12 @@ struct Keymap {
   func chord(for id: String) -> KeyChord? {
     if let override = overrides[id] { return KeyChord(override) }
     guard let command = commands.first(where: { $0.id == id }) else { return nil }
-    return defaultChord(command)
+    guard let chord = defaultChord(command) else { return nil }
+    // A user's saved chord takes precedence when a later version adds the same default to another command.
+    if overrides.contains(where: { other, value in
+      other != id && KeyChord(value) == chord && commands.contains(where: { $0.id == other && !$0.hidden })
+    }) { return nil }
+    return chord
   }
 
   func command(for chord: KeyChord) -> String? {

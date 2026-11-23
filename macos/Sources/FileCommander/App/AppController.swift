@@ -10,6 +10,7 @@ enum SheetKind: Identifiable {
   case move(DialogRequest)
   case delete(DialogRequest)
   case mkdir(DialogRequest)
+  case newFile(DialogRequest)
   case rename(DialogRequest)
   case extract(DialogRequest)
   case connectSSH
@@ -25,6 +26,7 @@ enum SheetKind: Identifiable {
     case .move: return "move"
     case .delete: return "delete"
     case .mkdir: return "mkdir"
+    case .newFile: return "new-file"
     case .rename: return "rename"
     case .extract: return "extract"
     case .connectSSH: return "ssh"
@@ -304,6 +306,7 @@ final class AppController {
     case "Move": sheet = .move(request)
     case "Delete": sheet = .delete(request)
     case "Mkdir": sheet = .mkdir(request)
+    case "NewFile": sheet = .newFile(request)
     case "Rename": sheet = .rename(request)
     case "Extract": sheet = .extract(request)
     case "Find":

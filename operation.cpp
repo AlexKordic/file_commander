@@ -1,5 +1,21 @@
 #include "operation.hpp"
+#include "archive.hpp"
+#include <stdexcept>
 namespace Perun {
+OperationPlan create_file_plan(const Filepath& directory, const std::string& name) {
+  if (directory.empty()) throw std::invalid_argument("Choose a folder for the new file");
+  if (name.empty()) throw std::invalid_argument("Enter a file name");
+  if (name == "." || name == "..") throw std::invalid_argument("Enter a file name other than . or ..");
+  if (name.find('/') != std::string::npos || name.find('\0') != std::string::npos)
+    throw std::invalid_argument("A file name cannot contain / or NUL");
+  const auto path = directory / name;
+  if (auto error = archive_mutation_error(path); !error.empty()) throw std::invalid_argument(error);
+  OperationPlan plan;
+  plan.type = OperationType::CREATE_FILE;
+  plan.steps.push_back({Operation::Kind::CreateFile, {}, path});
+  return plan;
+}
+
 DirItem operation_display(const Operation& op) {
   auto    path = op.source.empty() ? op.destination : op.source;
   auto    type = op.kind == Operation::Kind::CreateDirectory ? boost::filesystem::directory_file : op.kind == Operation::Kind::CreateSymlink ? boost::filesystem::symlink_file : op.kind == Operation::Kind::DiscoveryFailure ? boost::filesystem::status_error : boost::filesystem::regular_file;

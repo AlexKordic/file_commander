@@ -236,6 +236,7 @@ KeyBindings::KeyBindings() {
   key_theme_colors         = Event::CtrlK;
   key_command_palette      = Event::F1;
   key_open_in_editor       = Event::F4;
+  key_new_file             = Event::Special("\x1b[1;2S");
   key_switch_to_file_commander = Event::F10;
   key_switch_editor_prev   = Event::CtrlY;
   key_switch_editor_next   = Event::CtrlU;

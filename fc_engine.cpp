@@ -194,6 +194,7 @@ const char* type_name(OperationType type) {
   case OperationType::RENAME: return "RENAME";
   case OperationType::CLIPBOARD: return "CLIPBOARD";
   case OperationType::EXTRACT: return "EXTRACT";
+  case OperationType::CREATE_FILE: return "CREATE_FILE";
   }
   return "?";
 }
@@ -714,6 +715,17 @@ SubmitResult submit_delete(const StringList& sources, int side) {
   return result;
 }
 
+CreateFileResult submit_new_file(const std::string& folder, const std::string& name) {
+  try {
+    auto plan = Perun::create_file_plan(Filepath(folder), name);
+    auto path = plan.steps.front().destination.native();
+    const auto result = submit(std::move(plan));
+    return {result.error, result.job, path};
+  } catch (const std::exception& error) {
+    return {error.what(), 0, {}};
+  }
+}
+
 SubmitResult submit_mkdir(const std::string& folder, const std::string& name) {
   if (name.empty()) return {"Enter a folder name", 0};
   if (name.find('/') != std::string::npos) return {"A folder name can't contain /", 0};
@@ -869,6 +881,9 @@ void remove_bookmark(const std::string& encoded) {
 }
 
 std::string open_in_editor() { return started() ? app().open_in_editor() : "Not started"; }
+std::string open_file_in_editor(const std::string& path, int side) {
+  return started() ? app().open_file_in_editor(Filepath(path), side) : "Not started";
+}
 std::string switch_to_editor() { return started() ? app().switch_to_editor() : "Not started"; }
 RestartResult restart_editor(bool allow_legacy) {
   RestartResult out;

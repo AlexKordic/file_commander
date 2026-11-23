@@ -13,6 +13,7 @@ struct AppCommands: Commands {
       item("tab_close")
       Divider()
       item("mkdir")
+      item("new_file")
       item("rename")
       item("copy")
       item("move")
@@ -116,7 +117,7 @@ struct AppCommands: Commands {
     // While the palette is open or a new key is being captured, keys belong to them.
     Button(title) { app.run(id) }
       .keyboardShortcut(shortcut)
-      .disabled(!app.engine.isStarted || app.paletteMode != nil || app.rebinding != nil)
+      .disabled(!app.engine.isStarted || app.paletteMode != nil || app.rebinding != nil || (id == "new_file" && !app.engine.isAvailable(id)))
   }
 
   private func zoom(_ delta: Double) {
@@ -129,7 +130,7 @@ enum MenuShortcuts {
   /// Commands with a menu item: their shortcuts belong to the menu, so the
   /// key router leaves those chords alone and each key runs once.
   static let inMenus: Set<String> = [
-    "tab_new", "tab_close", "mkdir", "rename", "copy", "move", "delete", "open_in_editor", "connect_ssh", "run_script",
+    "tab_new", "tab_close", "mkdir", "new_file", "rename", "copy", "move", "delete", "open_in_editor", "connect_ssh", "run_script",
     "names_to_clipboard", "paths_to_clipboard", "select_toggle", "glob_select", "glob_deselect", "clear_selection", "find",
     "command_palette", "toggle_single_panel_mode", "refresh_dir", "sort_by_name", "sort_by_size", "sort_by_date",
     "toggle_permissions_column", "toggle_owner_group_column", "edit_theme_colors", "enter_dir", "open_as_archive", "leave_dir", "switch_panel",
@@ -153,7 +154,7 @@ enum ContextMenu {
   static func make(app: AppController) -> NSMenu {
     let menu = NSMenu()
     for id in ["enter_dir", "open_as_archive", "open_in_editor", "-", "copy", "move", "rename", "delete", "-", "names_to_clipboard", "paths_to_clipboard", "-",
-               "mkdir", "add_bookmark", "target_left", "target_right"] {
+               "new_file", "mkdir", "add_bookmark", "target_left", "target_right"] {
       if id == "-" { menu.addItem(.separator()); continue }
       let item = ClosureMenuItem(title: app.engine.command(id)?.title ?? id) { app.run(id) }
       if let chord = app.keymap.chord(for: id) { item.toolTip = chord.symbols }

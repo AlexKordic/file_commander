@@ -75,6 +75,7 @@ Choose a key preset in the welcome sheet or in Settings › Keys:
 | Open / Enclosing folder | `Enter` / `?` | `⌘↓` / `⌘↑` |
 | Open as Archive | `⌃PageDown` | `⌥⌘↓` |
 | Rename, Find, Open in Editor | `F2`, `F3`, `F4` | `Return`, `⌘F`, `⌘O` |
+| New File | `Shift+F4` | `Shift+F4` |
 | Copy, Move | `F5`, `F6` | `⇧⌘C`, `⇧⌘X` |
 | New Folder, Delete | `F7`, `F8` | `⇧⌘N`, `⌥⌘⌫` |
 | Activity, Switch to Editor | `F9`, `F10` | `⌥⌘L`, `⌃⌘E` |
@@ -121,7 +122,7 @@ Settings › General › Selection style:
 
 ## File operations and jobs
 
-Copy, Move, Delete, Rename and New Folder open sheets:
+Copy, Move, Delete, Rename, New File and New Folder open sheets:
 
 - **Copy** lists everything it is about to copy while it scans, with the
   total size. Edit the destination, follow links or keep
@@ -130,6 +131,7 @@ Copy, Move, Delete, Rename and New Folder open sheets:
 - **Delete** is permanent; there is no trash. Links are deleted, not what they
   point to.
 - **Rename** renames one item or every selected item.
+- **New File** creates an empty file in the active folder and opens it in the shared editor. Enter a filename and press Return or **OK**; existing entries are never overwritten. Local and SSH tabs are supported. If opening the editor fails, retry opening without recreating the file.
 
 You can also drag items onto the other pane to copy them, or hold `⌘` to move
 them; the sheet still opens. Files dropped from Finder open the Copy sheet.

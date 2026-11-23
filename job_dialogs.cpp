@@ -271,6 +271,7 @@ JobListDialog::JobListDialog(std::function<void()> close_dialog) : Dialog(nullpt
     case JobInstructions::Type::DELETE: type_str = "DEL "; break;
     case JobInstructions::Type::ARCHIVE_CREATE: type_str = "ARCH"; break;
     case JobInstructions::Type::MKDIR: type_str = "MKDIR"; break;
+    case JobInstructions::Type::CREATE_FILE: type_str = "NEW"; break;
     case JobInstructions::Type::RENAME: type_str = "RENAME"; break;
     case JobInstructions::Type::CLIPBOARD: type_str = "CLIP"; break;
     case JobInstructions::Type::EXTRACT: type_str = "EXTR"; break;
@@ -478,6 +479,7 @@ Element JobListDialog::render_detail() {
   case JobInstructions::Type::DELETE: type_str = "DELETE"; break;
   case JobInstructions::Type::ARCHIVE_CREATE: type_str = "ARCHIVE"; break;
   case JobInstructions::Type::MKDIR: type_str = "MKDIR"; break;
+  case JobInstructions::Type::CREATE_FILE: type_str = "NEW FILE"; break;
   case JobInstructions::Type::RENAME: type_str = "RENAME"; break;
   case JobInstructions::Type::CLIPBOARD: type_str = "CLIPBOARD"; break;
   case JobInstructions::Type::EXTRACT: type_str = "EXTRACT"; break;

@@ -19,6 +19,7 @@ Commands::Commands() {
   available.push_back({"delete", keys().key_delete, "Delete", "Delete", CommandScope::PANEL, CommandKind::SHOW_DIALOG});
   available.push_back({"rename", keys().key_rename, "Rename", "Rename", CommandScope::PANEL, CommandKind::SHOW_DIALOG});
   available.push_back({"mkdir", keys().key_mkdir, "Mkdir", "Make Directory", CommandScope::PANEL, CommandKind::SHOW_DIALOG});
+  available.push_back({"new_file", keys().key_new_file, "NewFile", "New File", CommandScope::PANEL, CommandKind::SHOW_DIALOG});
   available.push_back({"find", keys().key_find, "Find", "Find", CommandScope::PANEL, CommandKind::SHOW_DIALOG});
   available.push_back({"glob_select", keys().key_glob_select, "GlobSelect", "Select by Glob", CommandScope::PANEL, CommandKind::SHOW_DIALOG});
   available.push_back({"glob_deselect", keys().key_glob_deselect, "GlobDeselect", "Deselect by Glob", CommandScope::PANEL, CommandKind::SHOW_DIALOG});

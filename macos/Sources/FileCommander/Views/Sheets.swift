@@ -11,6 +11,7 @@ struct SheetHost: View {
     case .move(let request): MoveSheet(request: request)
     case .delete(let request): DeleteSheet(request: request)
     case .mkdir(let request): MkdirSheet(request: request)
+    case .newFile(let request): NewFileSheet(request: request)
     case .rename(let request): RenameSheet(request: request)
     case .extract(let request): ExtractSheet(request: request)
     case .connectSSH: ConnectSheet()
@@ -271,6 +272,43 @@ private func awaitJob(_ app: AppController, _ job: UInt64) async -> JobDetail {
     try? await Task.sleep(for: .milliseconds(25))
   }
   return app.engine.jobDetail(job)
+}
+
+struct NewFileSheet: View {
+  let request: DialogRequest
+  @Environment(AppController.self) private var app
+  @State private var workflow: NewFileWorkflow?
+  @FocusState private var focused: Bool
+
+  var body: some View {
+    SheetFrame(title: "New File", subtitle: "In \(Engine.displayLocation(request.origin))", width: 440) {
+      if let workflow {
+        @Bindable var workflow = workflow
+        TextField("File name", text: $workflow.name)
+          .textFieldStyle(.roundedBorder)
+          .font(app.theme.font("sheet.field"))
+          .focused($focused)
+          .disabled(workflow.isWorking || workflow.createdPath != nil)
+          .onSubmit(workflow.submit)
+          .explainerAnchor("sheet.new-file.name")
+        if workflow.isWorking { ProgressView("Creating file…").controlSize(.small) }
+        if !workflow.error.isEmpty { Text(workflow.error).foregroundStyle(.red).textSelection(.enabled) }
+      }
+    } buttons: {
+      Button("Cancel") { workflow?.cancel(); app.sheet = nil; app.focusPane(request.side) }.keyboardShortcut(.cancelAction)
+      Button(workflow?.createdPath == nil ? "OK" : "Retry Opening Editor") { workflow?.submit() }
+        .keyboardShortcut(.defaultAction)
+        .disabled(workflow == nil || workflow?.isWorking == true)
+        .explainerAnchor("sheet.new-file.create", action: { workflow?.submit() })
+    }
+    .onAppear {
+      if workflow == nil {
+        workflow = NewFileWorkflow(directory: request.origin, side: request.side, engine: app.engine) { app.sheet = nil }
+      }
+      focused = true
+    }
+    .onDisappear { workflow?.cancel() }
+  }
 }
 
 struct MkdirSheet: View {

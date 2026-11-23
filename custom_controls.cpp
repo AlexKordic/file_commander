@@ -53,6 +53,7 @@ Event event_from_string(std::string s) {
   if(s == "f2") return Event::F2;
   if(s == "f3") return Event::F3;
   if(s == "f4") return Event::F4;
+  if(s == "sf4" || s == "shift+f4") return Event::Special("\x1b[1;2S");
   if(s == "f5") return Event::F5;
   if(s == "f6") return Event::F6;
   if(s == "f7") return Event::F7;
@@ -145,6 +146,7 @@ std::string event_to_string(const Event& e) {
   if (e == Event::F2) return "F2";
   if (e == Event::F3) return "F3";
   if (e == Event::F4) return "F4";
+  if (e == Event::Special("\x1b[1;2S")) return "Shift+F4";
   if (e == Event::F5) return "F5";
   if (e == Event::F6) return "F6";
   if (e == Event::F7) return "F7";
@@ -210,6 +212,7 @@ std::string event_to_token(const Event& e) {
   if (e == Event::F2) return "f2";
   if (e == Event::F3) return "f3";
   if (e == Event::F4) return "f4";
+  if (e == Event::Special("\x1b[1;2S")) return "sf4";
   if (e == Event::F5) return "f5";
   if (e == Event::F6) return "f6";
   if (e == Event::F7) return "f7";

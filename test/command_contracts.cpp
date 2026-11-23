@@ -113,6 +113,7 @@ static void command(const std::string& id, int route) {
                                                              {"delete", "Delete"},
                                                              {"rename", "Rename"},
                                                              {"mkdir", "Mkdir"},
+                                                             {"new_file", "NewFile"},
                                                              {"find", "Find"},
                                                              {"glob_select", "GlobSelect"},
                                                              {"glob_deselect", "GlobDeselect"},
@@ -203,6 +204,62 @@ static void command(const std::string& id, int route) {
       },
       "rename timeout");
     require(read(f / "left/renamed") == "payload" && !fs::exists(f / "left/a"), "rename side effects");
+  } else if (id == "new_file") {
+    auto dialog = std::dynamic_pointer_cast<NewFileDialog>(left.get_overlay_dialog("NewFile"));
+    require(dialog && dialog->name.empty() && dialog->textbox->Focused(), "new file must focus an empty name field");
+    require(event_to_string(definition->key) == "Shift+F4" && event_to_token(definition->key) == "sf4", "new file shortcut display or persistence");
+    dialog->ok();
+    require(!dialog->error.empty() && !dialog->_pending, "empty name queued a job");
+    dialog->name = "new file café.md";
+    left.get_shared_state()->filter_txt = "new file";
+    left.dir.apply_filter("new file", true);
+    if (route == 1) dialog->button_ok->OnEvent(Event::Return);
+    else dialog->navigation->OnEvent(Event::Return);
+    auto pending = dialog->_pending;
+    dialog->ok();
+    require(pending && dialog->_pending == pending, "repeated Enter submitted creation twice");
+    until([&] { ui.drain(); return jobs->idle() && !dialog->_pending; }, "new file completion timeout");
+    require(fs::file_size(f / "left/new file café.md") == 0 && left._active_dialog == 0, "new file was not created or dialog remained open");
+    require(read(f / "fresh.log").find("[" + fs::canonical(f / "left/new file café.md").native() + "]") != std::string::npos, "new file did not open its exact path: " + read(f / "fresh.log"));
+    require(read(f / "left/a") == "payload", "new file altered the focused item");
+    require(left.get_shared_state()->filter_txt == "new file", "new file discarded a matching listing filter");
+    auto before = read(f / "fresh.log");
+    require(app.execute_command("new_file"), "new file could not reopen");
+    dialog->name = "a";
+    dialog->ok();
+    until([&] { ui.drain(); return jobs->idle() && !dialog->_pending; }, "new file conflict timeout");
+    require(!dialog->error.empty() && left._active_dialog != 0 && read(f / "left/a") == "payload", "collision replaced a file or dismissed its error");
+    require(read(f / "fresh.log") == before, "collision opened an existing file");
+    dialog->cancel();
+    if (route == 0) {
+      setenv("FC_FRESH_FAKE_OPEN_RC", "1", 1);
+      require(app.handle_global_shortcuts(Event::Special("\x1b[14;2~")), "alternate Shift+F4 sequence unavailable");
+      dialog->name = "retry.md";
+      dialog->ok();
+      until([&] { ui.drain(); return jobs->idle() && !dialog->_pending; }, "editor failure timeout");
+      require(dialog->created_path == f / "left/retry.md" && !dialog->error.empty(), "editor failure lost the created path");
+      write(f / "left/retry.md", "preserve on retry");
+      unsetenv("FC_FRESH_FAKE_OPEN_RC");
+      dialog->ok();
+      require(read(f / "left/retry.md") == "preserve on retry" && left._active_dialog == 0, "editor retry recreated the file");
+      before = read(f / "fresh.log");
+      require(app.execute_command("new_file"), "cancel fixture could not open");
+      dialog->name = "cancelled.md";
+      dialog->ok();
+      dialog->cancel();
+      until([&] { ui.drain(); return jobs->idle(); }, "cancelled new file timeout");
+      ui.drain();
+      require(read(f / "fresh.log") == before && left._active_dialog == 0, "late completion reopened the cancelled dialog or editor");
+      const auto original_rename = commands().find_by_id("rename")->key;
+      AppSettings legacy;
+      legacy.key_bindings["rename"] = "sf4";
+      SettingsStore::save(SettingsStore::path(), legacy);
+      app.load_settings(false);
+      require(commands().find_by_id("rename")->key == Event::Special("\x1b[1;2S") && commands().find_by_id("new_file")->key == Event::Custom,
+              "a saved Shift+F4 binding was stolen by the new default");
+      commands().set_key("rename", original_rename);
+      commands().set_key("new_file", Event::Special("\x1b[1;2S"));
+    }
   } else if (id == "mkdir") {
     auto dialog          = std::dynamic_pointer_cast<MkdirDialog>(left.get_overlay_dialog("Mkdir"));
     dialog->new_dir_name = "created";

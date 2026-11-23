@@ -425,6 +425,73 @@ Files::Files(PanelSharedState::P s) : Dialog(std::move(s)) {
 // Mkdir
 //
 
+NewFileDialog::NewFileDialog(PanelSharedState::P s) : Dialog(std::move(s)) {
+  InputOption options;
+  options.multiline = false;
+  options.on_enter = [this] { ok(); };
+  options.on_change = [this] { if (created_path.empty()) error.clear(); };
+  textbox = CatchEvent(Input(&name, "File name", options), [this](Event event) {
+    if (!_pending && created_path.empty()) return false;
+    if (event == Event::Return) { ok(); return true; }
+    return event != Event::Tab && event != Event::TabReverse;
+  });
+  button_ok = Button(&ok_label, [this] { ok(); });
+  button_close = Button(" Cancel ", [this] { cancel(); });
+  navigation = CatchEvent(Container::Vertical({textbox, button_ok, button_close}), close_on_esc(this));
+  renderer = Renderer(navigation, [this] { return render(); });
+}
+
+void NewFileDialog::OnShow() {
+  cancel_submission();
+  name.clear(); error.clear(); created_path.clear();
+  ok_label = "   OK   ";
+  origin = app->action.arguments->origin;
+  textbox->TakeFocus();
+}
+
+Element NewFileDialog::render() {
+  Elements rows{paragraph("In " + Location::decode(origin.native()).display()), separator(),
+                textbox->Render() | border};
+  if (_pending) rows.push_back(text("Creating file…") | dim);
+  if (!error.empty()) rows.push_back(paragraph(error) | theme().mkdir_errortxt);
+  rows.push_back(hbox({button_ok->Render(), filler(), button_close->Render()}));
+  return window(text(" New File ") | bold, vbox(std::move(rows)), BorderStyle::DOUBLE);
+}
+
+void NewFileDialog::ok() {
+  if (_pending) return;
+  if (!created_path.empty()) { open_editor(); return; }
+  error.clear();
+  try {
+    auto plan = Perun::create_file_plan(origin, name);
+    const auto path = plan.steps.front().destination;
+    if (!submit(std::move(plan), [this, path](const JobSnapshot& result) {
+      if (result._state != JobState::COMPLETED) {
+        error = result._errors.empty() ? "File creation was cancelled" : result._errors.front().warning_ref().value_or("Could not create file");
+        return;
+      }
+      created_path = path;
+      ok_label = " Retry Opening Editor ";
+      if (app->dir->path == origin) {
+        if (!app->dir->matches_filter(path.filename().native())) app->filter_txt.clear();
+        app->move_to(origin, path);
+      }
+      open_editor();
+    })) error = "The job queue is full; try again when a job finishes";
+  } catch (const std::exception& problem) { error = problem.what(); }
+}
+
+void NewFileDialog::open_editor() {
+  auto problem = app->open_file_in_editor(created_path);
+  if (problem.empty()) app->action.close_dialog();
+  else error = "File created, but could not open editor: " + problem;
+}
+
+void NewFileDialog::cancel() {
+  cancel_submission();
+  app->action.close_dialog();
+}
+
 MkdirDialog::MkdirDialog(PanelSharedState::P s) : Dialog(std::move(s)) {
   InputOption textbox_opt;
   textbox_opt.on_change = [this]() { this->error.clear(); };

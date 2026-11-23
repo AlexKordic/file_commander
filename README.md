@@ -111,6 +111,7 @@ dependency checkouts, are in [building FC](doc/dev/building.md).
 | `F3` | Find files |
 | `F9` | Job list: pause, resume, cancel |
 | `F4` / `F10` | Edit files / switch to the editor and back |
+| `Shift+F4` | Create a named empty file and open it in the editor |
 | `Ctrl+T` / `Ctrl+W` | New / close tab |
 | `Ctrl+B` | Bookmarks |
 | `F1` | Command palette (every command, and key rebinding) |

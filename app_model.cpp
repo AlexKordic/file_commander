@@ -37,6 +37,7 @@ const std::vector<AppCommand> kCommands = {
   {"copy", "Copy to Other Pane…", "File", "panel", "Copy", "F5", "Shift+Cmd+C", "Copies the selection; the destination defaults to the other pane."},
   {"move", "Move to Other Pane…", "File", "panel", "Move", "F6", "Shift+Cmd+X", "Moves the selection into the other pane's folder."},
   {"mkdir", "New Folder…", "File", "panel", "Mkdir", "F7", "Shift+Cmd+N", "Creates a folder."},
+  {"new_file", "New File…", "File", "panel", "NewFile", "Shift+F4", "Shift+F4", "Creates an empty file in this folder and opens it in the editor."},
   {"rename", "Rename…", "File", "panel", "Rename", "F2", "Enter", "Renames the selected items."},
   {"delete", "Delete Immediately…", "File", "panel", "Delete", "F8", "Opt+Cmd+Backspace", "Deletes the selection permanently. There is no trash."},
   {"open_in_editor", "Open in Editor", "File", "global", "", "F4", "Cmd+O", "Opens the selected files, or the folder, in the editor."},
@@ -142,7 +143,7 @@ void AppModel::register_commands() {
     if (command.dialog.empty()) continue;
     const bool panel = command.scope == "panel";
     add(command.id, [this, name = command.dialog, panel] {
-      if (name == "Mkdir" || name == "Rename" || name == "Move" || name == "Delete") {
+      if (name == "NewFile" || name == "Mkdir" || name == "Rename" || name == "Move" || name == "Delete") {
         auto error = archive_mutation_error(pane(_focused).dir().path);
         if (!error.empty()) {
           file_operations().report_error(error);
@@ -150,7 +151,7 @@ void AppModel::register_commands() {
         }
       }
       request_dialog(name, panel);
-    }, always);
+    }, command.id == "new_file" ? std::function<bool()>([this] { return !pane(_focused).in_archive_view(); }) : always);
   }
   add("select_toggle", [focused] {
     auto& pane = focused();
@@ -405,6 +406,18 @@ void AppModel::observe_state() {
     if (current.single != _last_view->single) emit("single_panel_mode_changed", current.single ? "on" : "off");
   }
   _last_view = current;
+}
+
+std::string AppModel::open_file_in_editor(const Filepath& path, int side) {
+  if (auto error = archive_mutation_error(path); !error.empty()) return error;
+  auto& origin = pane(side);
+  if (origin.dir().path == location_parent(path)) {
+    if (!origin.dir().matches_filter(path.filename().native())) origin.set_filter("");
+    origin.move_to(origin.dir().path, path);
+  }
+  std::string error;
+  _editor.open_files_in_last_session({path}, error);
+  return error;
 }
 
 std::string AppModel::open_in_editor() {

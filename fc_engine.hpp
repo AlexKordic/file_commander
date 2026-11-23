@@ -187,6 +187,12 @@ struct SubmitResult {
 SubmitResult submit_move(const StringList& sources, const std::string& target, int side);
 SubmitResult submit_delete(const StringList& sources, int side);
 SubmitResult submit_mkdir(const std::string& folder, const std::string& name);
+struct CreateFileResult {
+  std::string error;
+  uint64_t job = 0;
+  std::string path;
+};
+CreateFileResult submit_new_file(const std::string& folder, const std::string& name);
 SubmitResult submit_rename(const StringList& sources, const StringList& names);
 // The extraction popup: everything in `archive` into `folder` (created when missing), in one pass. `conflict`: 0 Replace, 1 Update, 2 Skip.
 SubmitResult submit_extract(const std::string& archive, const std::string& folder, int conflict);
@@ -273,6 +279,7 @@ void                      remove_bookmark(const std::string& encoded);
 // Editor. Attaching is reported through Changes::attaches; the app shows it in a native window
 // (scene_socket) or runs it in a terminal view.
 std::string open_in_editor();
+std::string open_file_in_editor(const std::string& path, int side);
 std::string switch_to_editor();
 struct RestartResult {
   int         status = 2;  // 0 ready, 1 needs confirmation to import a legacy checkpoint, 2 failed
