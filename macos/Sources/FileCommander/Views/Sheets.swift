@@ -420,36 +420,66 @@ struct ExtractSheet: View {
 struct RenameSheet: View {
   let request: DialogRequest
   @Environment(AppController.self) private var app
-  @State private var names: [String] = []
+  @State private var names: [String]
   @State private var error = ""
   @FocusState private var focused: Int?
 
-  var body: some View {
-    SheetFrame(title: request.selected.count == 1 ? "Rename" : "Rename \(request.selected.count) items", width: 480) {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 10) {
-          ForEach(names.indices, id: \.self) { index in
-            VStack(alignment: .leading, spacing: 3) {
-              Text(URL(fileURLWithPath: request.selected[index]).lastPathComponent).font(.caption).foregroundStyle(.secondary)
-              TextField("New name", text: $names[index])
-                .textFieldStyle(.roundedBorder)
-                .font(app.theme.font("sheet.field"))
-                .focused($focused, equals: index)
-                .onSubmit(rename)
-                .explainerAnchor("sheet.rename.name[\(index + 1)]")
-            }
-          }
+  init(request: DialogRequest) {
+    self.request = request
+    _names = State(initialValue: request.selected.map { URL(fileURLWithPath: $0).lastPathComponent })
+  }
+
+  private var batchHeight: CGFloat {
+    let font = app.theme.nsFont("sheet.field")
+    let caption = NSFont.preferredFont(forTextStyle: .caption1)
+    let fieldHeight = max(22, ceil(font.ascender - font.descender + font.leading) + 8)
+    let rowHeight = ceil(caption.ascender - caption.descender + caption.leading) + 3 + fieldHeight
+    return min(260, CGFloat(names.count) * rowHeight + CGFloat(max(0, names.count - 1)) * 10 + 8)
+  }
+
+  private var fields: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      ForEach(names.indices, id: \.self) { index in
+        VStack(alignment: .leading, spacing: 3) {
+          Text(URL(fileURLWithPath: request.selected[index]).lastPathComponent)
+            .font(.caption).foregroundStyle(.secondary)
+            .lineLimit(1).truncationMode(.middle)
+            .help(request.selected[index])
+          TextField("New name", text: $names[index])
+            .textFieldStyle(.roundedBorder)
+            .font(app.theme.font("sheet.field"))
+            .fixedSize(horizontal: false, vertical: true)
+            .focused($focused, equals: index)
+            .onSubmit(rename)
+            .explainerAnchor("sheet.rename.name[\(index + 1)]")
         }
       }
-      .frame(maxHeight: 260)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .fixedSize(horizontal: false, vertical: true)
+  }
+
+  var body: some View {
+    SheetFrame(title: request.selected.count == 1 ? "Rename" : "Rename \(request.selected.count) items", width: 480) {
+      if names.isEmpty {
+        Text("Select a file to rename.").foregroundStyle(.secondary)
+      } else if names.count == 1 {
+        fields
+      } else {
+        ScrollView {
+          fields.padding(.vertical, 4)
+        }
+        .frame(height: batchHeight)
+      }
       if !error.isEmpty { Text(error).foregroundStyle(.red) }
     } buttons: {
       Button("Cancel") { app.sheet = nil; app.focusPane(request.side) }.keyboardShortcut(.cancelAction)
-      Button("Rename", action: rename).keyboardShortcut(.defaultAction).explainerAnchor("sheet.rename.start", action: rename)
+      Button("Rename", action: rename).keyboardShortcut(.defaultAction)
+        .disabled(names.isEmpty)
+        .explainerAnchor("sheet.rename.start", action: rename)
     }
     .onAppear {
-      names = request.selected.map { URL(fileURLWithPath: $0).lastPathComponent }
-      focused = 0
+      focused = names.isEmpty ? nil : 0
     }
   }
 
