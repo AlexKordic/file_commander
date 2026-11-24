@@ -1,0 +1,284 @@
+{
+  "id": "git_commit",
+  "title": "Staging and committing",
+  "order": 32,
+  "duration": 60,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_changes": true
+  },
+  "summary": "The Changes page: unfold a file to read its diff, stage it, write the message and commit.",
+  "covers": {
+    "anchors": [
+      "git.changes",
+      "git.composer",
+      "git.commit.button"
+    ],
+    "commands": [
+      "git_stage_toggle",
+      "git_discard",
+      "git_amend",
+      "git_commit_no_hooks",
+      "git_amend_no_hooks",
+      "git_stage_changed",
+      "git_earlier_messages",
+      "git_wrap_paragraph"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_commit.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_commit.introduction",
+        "title": "Staging and committing",
+        "narration": "The Changes page: unfold a file to read its diff, stage it, write the message and commit.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_commit.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_commit.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "changed": 2,
+          "untracked": 1
+        }
+      },
+      "timeout": 20,
+      "id": "git_commit.a-72c419ca8a-1"
+    },
+    {
+      "keys": [
+        "@git_go_working_tree"
+      ],
+      "id": "git_commit.a-de458581cd-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "selected": "changes"
+        }
+      },
+      "id": "git_commit.a-e3ff601ad3-1"
+    },
+    {
+      "caption": "What is not committed yet",
+      "sub": "The message box, then the working directory, untracked and staged files",
+      "id": "git_commit.a-7d64fc4fde-1",
+      "presentation": {
+        "id": "git_commit.what-is-not-committed-yet",
+        "title": "What is not committed yet",
+        "narration": "What is not committed yet. The message box, then the working directory, untracked and staged files.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.changes",
+      "hold": 1800,
+      "id": "git_commit.a-770a30a612-1"
+    },
+    {
+      "caption": "Unfold a file to read its diff",
+      "sub": "Its changes appear right under its row",
+      "id": "git_commit.a-fcbf36e41f-1",
+      "presentation": {
+        "id": "git_commit.unfold-a-file-to-read-its-diff",
+        "title": "Unfold a file to read its diff",
+        "narration": "Unfold a file to read its diff. Its changes appear right under its row.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.file[path=guide/harbour.md]",
+      "id": "git_commit.a-4aaefcecf0-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "unfolded": "guide/harbour.md"
+        }
+      },
+      "id": "git_commit.a-480ba7820c-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_commit.a-c25a6c3880-1"
+    },
+    {
+      "caption": "Stage what belongs in the commit",
+      "sub": "Stage moves the file to Staged Files",
+      "id": "git_commit.a-14a1798724-1",
+      "presentation": {
+        "id": "git_commit.stage-what-belongs-in-the-commit",
+        "title": "Stage what belongs in the commit",
+        "narration": "Stage what belongs in the commit. Stage moves the file to Staged Files.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.file.stage[path=guide/harbour.md]",
+      "id": "git_commit.a-8c2e270b4f-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "staged": 1,
+          "changed": 1
+        }
+      },
+      "timeout": 10,
+      "id": "git_commit.a-bc5e6d1dbc-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_commit.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Write the message",
+      "sub": "The first line is the subject; guides show where to keep it short",
+      "id": "git_commit.a-9f3040e623-1",
+      "presentation": {
+        "id": "git_commit.write-the-message",
+        "title": "Write the message",
+        "narration": "Write the message. The first line is the subject; guides show where to keep it short.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_focus_message"
+      ],
+      "id": "git_commit.a-134f100fcc-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "timeout": 5,
+      "id": "git_commit.a-afab3d9700-1"
+    },
+    {
+      "type": "Add the lunch stop at the market",
+      "id": "git_commit.a-914291e9f4-1"
+    },
+    {
+      "pause": 600,
+      "id": "git_commit.a-79e624f018-1"
+    },
+    {
+      "caption": "Commit",
+      "sub": "The button commits the staged file; Amend and the forms without hooks are under its arrow",
+      "id": "git_commit.a-eb16319444-1",
+      "presentation": {
+        "id": "git_commit.commit",
+        "title": "Commit",
+        "narration": "Commit. The button commits the staged file; Amend and the forms without hooks are under its arrow.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.commit.button",
+      "hold": 1400,
+      "id": "git_commit.a-91006d53d5-1"
+    },
+    {
+      "keys": [
+        "@git_commit"
+      ],
+      "id": "git_commit.a-168ff0037a-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "staged": 0,
+          "changed": 1,
+          "head_subject": "Add the lunch stop at the market"
+        }
+      },
+      "timeout": 20,
+      "id": "git_commit.a-d772dcd045-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_commit.a-aec4a9cde4-2"
+    },
+    {
+      "caption": "Everything at once",
+      "sub": "Stage Everything, and Unstage Everything again",
+      "id": "git_commit.a-0bd0b17bbc-1",
+      "presentation": {
+        "id": "git_commit.everything-at-once",
+        "title": "Everything at once",
+        "narration": "Everything at once. Stage Everything, and Unstage Everything again.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_stage_all"
+      ],
+      "id": "git_commit.a-4820c1b30e-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "staged": 2,
+          "changed": 0,
+          "untracked": 0
+        }
+      },
+      "timeout": 10,
+      "id": "git_commit.a-54c7cec034-1"
+    },
+    {
+      "pause": 700,
+      "id": "git_commit.a-d528edc5cd-1"
+    },
+    {
+      "keys": [
+        "@git_unstage_all"
+      ],
+      "id": "git_commit.a-fe0c0dcb6a-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "staged": 0
+        }
+      },
+      "timeout": 10,
+      "id": "git_commit.a-b9fc9b84d0-1"
+    },
+    {
+      "pause": 700,
+      "id": "git_commit.a-d528edc5cd-2"
+    },
+    {
+      "uncaption": true,
+      "id": "git_commit.a-4df2c52c18-1"
+    }
+  ]
+}

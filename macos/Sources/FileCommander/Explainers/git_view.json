@@ -1,0 +1,197 @@
+{
+  "id": "git_view",
+  "title": "Three faces of one window",
+  "order": 30,
+  "duration": 45,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Files, the editor and Git share one window; Git shows the repository of the focused folder.",
+  "covers": {
+    "anchors": [
+      "toolbar.mode",
+      "git.tabs",
+      "git.history"
+    ],
+    "commands": [
+      "show_git"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_view.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_view.introduction",
+        "title": "Three faces of one window",
+        "narration": "Files, the editor and Git share one window; Git shows the repository of the focused folder.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_view.a-e71c98b451-1"
+    },
+    {
+      "caption": "Three faces of one window",
+      "sub": "Files, the editor and Git: the switch in the toolbar shows one at a time",
+      "id": "git_view.a-6feb0f777e-1",
+      "presentation": {
+        "id": "git_view.three-faces-of-one-window",
+        "title": "Three faces of one window",
+        "narration": "Three faces of one window. Files, the editor and Git: the switch in the toolbar shows one at a time.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "toolbar.mode",
+      "hold": 1600,
+      "id": "git_view.a-32c4bb036b-1"
+    },
+    {
+      "caption": "The repository you are in",
+      "sub": "Show Git opens the repository of the focused folder",
+      "id": "git_view.a-815a813dce-1",
+      "presentation": {
+        "id": "git_view.the-repository-you-are-in",
+        "title": "The repository you are in",
+        "narration": "The repository you are in. Show Git opens the repository of the focused folder.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_view.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "branch": "main"
+        }
+      },
+      "timeout": 20,
+      "id": "git_view.a-536aef07ee-1"
+    },
+    {
+      "highlight": "git.history",
+      "hold": 2000,
+      "id": "git_view.a-f031b5e198-1"
+    },
+    {
+      "caption": "One tab per repository",
+      "sub": "Repositories stay open in tabs, as folders do in a pane",
+      "id": "git_view.a-b9ee4f3c60-1",
+      "presentation": {
+        "id": "git_view.one-tab-per-repository",
+        "title": "One tab per repository",
+        "narration": "One tab per repository. Repositories stay open in tabs, as folders do in a pane.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.tabs",
+      "hold": 1800,
+      "id": "git_view.a-4ce53bd221-1"
+    },
+    {
+      "caption": "And back again",
+      "sub": "The same key returns to the files, exactly as you left them",
+      "id": "git_view.a-ee0c926a0f-1",
+      "presentation": {
+        "id": "git_view.and-back-again",
+        "title": "And back again",
+        "narration": "And back again. The same key returns to the files, exactly as you left them.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_view.a-7d1a9c4c99-2"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": false
+        }
+      },
+      "timeout": 5,
+      "id": "git_view.a-0fa3b32bd3-1"
+    },
+    {
+      "wait": {
+        "path": {
+          "side": "left",
+          "ends_with": "field-guide"
+        }
+      },
+      "id": "git_view.a-6bc9fa6322-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_view.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Or click",
+      "sub": "The switch goes to any of the three",
+      "id": "git_view.a-e90f2e2465-1",
+      "presentation": {
+        "id": "git_view.or-click",
+        "title": "Or click",
+        "narration": "Or click. The switch goes to any of the three.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "toolbar.mode.git",
+      "id": "git_view.a-2e4f428327-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide"
+        }
+      },
+      "timeout": 10,
+      "id": "git_view.a-7b44ceef31-1"
+    },
+    {
+      "pause": 1200,
+      "id": "git_view.a-538d34278b-1"
+    },
+    {
+      "click": "toolbar.mode.files",
+      "id": "git_view.a-650106221b-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": false
+        }
+      },
+      "timeout": 5,
+      "id": "git_view.a-0fa3b32bd3-2"
+    },
+    {
+      "uncaption": true,
+      "id": "git_view.a-4df2c52c18-1"
+    }
+  ]
+}

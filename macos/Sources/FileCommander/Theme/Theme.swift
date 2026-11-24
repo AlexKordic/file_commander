@@ -171,7 +171,7 @@ struct Theme: Codable, Equatable {
     c("explainer.pointer", "Pointer", "Explainers"); c("explainer.badge", "Key badge", "Explainers")
     c("explainer.badge.text", "Key badge text", "Explainers"); c("explainer.crash", "Crash stamp", "Explainers")
     c("explainer.spotlight", "Spotlight dim", "Explainers")
-    return out
+    return out + Theme.gitElements
   }()
 
   /// The native theme: semantic system colors that follow the accent color and contrast settings.
@@ -243,6 +243,8 @@ struct Theme: Codable, Equatable {
       "caption.subtitle": ThemeFont(family: "system", size: 16),
       "badge": ThemeFont(family: "system", size: 17, weight: "semibold"),
     ]
+    t.colors.merge(Theme.gitColors) { current, _ in current }
+    t.fonts.merge(Theme.gitFonts) { current, _ in current }
     return t
   }()
 

@@ -5,5 +5,6 @@
   { "id": "places", "title": "Places", "recap": "Bookmarks and servers." },
   { "id": "editor", "title": "Editor", "recap": "Fresh, one keypress away." },
   { "id": "yours", "title": "Make It Yours", "recap": "Commands, keys, themes and scripts." },
-  { "id": "recovery", "title": "Recovery", "recap": "What comes back after a quit or a crash." }
+  { "id": "recovery", "title": "Recovery", "recap": "What comes back after a quit or a crash." },
+  { "id": "git", "title": "Git", "recap": "History, changes and commits beside your files." }
 ]

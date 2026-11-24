@@ -57,6 +57,7 @@ struct AttachRequest {
 struct Changes {
   uint64_t                   left_revision = 0, right_revision = 0, layout_revision = 0;
   uint64_t                   jobs_revision = 0, errors_revision = 0, bookmarks_revision = 0;
+  uint64_t                   git_revision = 0;  // Anything the Git view shows changed.
   std::vector<DialogRequest> dialogs;
   std::vector<std::string>   notices;
   std::vector<AttachRequest> attaches;
@@ -313,3 +314,5 @@ std::string format_bytes(double bytes);
 std::string display_location(const std::string& encoded);
 
 }  // namespace fce
+
+#include "fc_engine_git.hpp"

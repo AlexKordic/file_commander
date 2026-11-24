@@ -33,7 +33,7 @@ say() { printf 'update_app: %s\n' "$*"; }
 app="build-macos/File Commander.app"
 [[ -d "$app/Contents/MacOS" ]] || { echo "update_app: no $app yet; build it with macos/build_app.sh" >&2; exit 1; }
 
-products=(FileCommander fc-relaunch fc-askpass)
+products=(FileCommander fc-relaunch fc-askpass fc-git-editor)
 log="$(mktemp -t fc-update-app)"
 trap 'rm -f "$log"' EXIT
 for product in "${products[@]}"; do

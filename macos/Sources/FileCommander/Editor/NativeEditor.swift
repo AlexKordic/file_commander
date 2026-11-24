@@ -911,11 +911,16 @@ final class NativeEditor: NSObject, CellGridDelegate {
 
   func grid(_ grid: CellGridView, handleAppChord event: NSEvent) -> Bool {
     guard let app, let chord = KeyChord(event: event) else { return false }
-    if app.keymap.command(for: chord) == "switch_to_file_commander" {
+    switch app.keymap.command(for: chord) {
+    case "switch_to_file_commander":
       switchBack()
       return true
+    case "show_git":
+      app.showGit()
+      return true
+    default:
+      return false
     }
-    return false
   }
 
   func gridPaste(_ grid: CellGridView) {

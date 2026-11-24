@@ -12,34 +12,38 @@ struct MainWindow: View {
     NavigationSplitView(columnVisibility: $app.sidebarVisible) {
       Sidebar()
         .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 280)
-        .toolbar(removing: app.editorShown ? .sidebarToggle : nil)
+        .toolbar(removing: app.filesHidden ? .sidebarToggle : nil)
     } detail: {
       VStack(spacing: 0) {
         if let error = app.startError {
           StartFailure(message: error)
         } else {
-          let editing = app.editorShown
+          let mode = app.mode
           ZStack {
-            // Both stay in place, so the panes keep their scroll position and
-            // selection, and the editor keeps its size, while the other shows.
+            // All three stay in place, so the panes keep their scroll position and
+            // selection, the editor its size and Git its tabs, while another shows.
             PanesView()
-              .opacity(editing ? 0 : 1)
-              .allowsHitTesting(!editing)
-              .accessibilityHidden(editing)
-            EditorPane(view: app.editor.view, shown: editing) { app.editor.focus() }
-              .allowsHitTesting(editing)
-              .accessibilityHidden(!editing)
+              .opacity(mode == .files ? 1 : 0)
+              .allowsHitTesting(mode == .files)
+              .accessibilityHidden(mode != .files)
+            EditorPane(view: app.editor.view, shown: mode == .editor) { app.editor.focus() }
+              .allowsHitTesting(mode == .editor)
+              .accessibilityHidden(mode != .editor)
+            GitView()
+              .opacity(mode == .git ? 1 : 0)
+              .allowsHitTesting(mode == .git)
+              .accessibilityHidden(mode != .git)
           }
           ErrorLines()
           JobBar()
         }
       }
-      .overlay(alignment: .top) { if !app.editorShown { PaletteOverlay() } }
+      .overlay(alignment: .top) { if app.mode != .editor { PaletteOverlay() } }
       .overlay(alignment: .bottom) { Hud() }
     }
     .toolbar { MainToolbar() }
-    .navigationTitle(app.editorShown ? editorTitle : windowTitle)
-    .navigationSubtitle(app.editorShown ? editorSubtitle : app.engine.focusedPane.path)
+    .navigationTitle(app.mode == .editor ? editorTitle : app.mode == .git ? gitTitle : windowTitle)
+    .navigationSubtitle(app.mode == .editor ? editorSubtitle : app.mode == .git ? app.git.repo.path : app.engine.focusedPane.path)
     .sheet(item: $app.sheet) { sheet in SheetHost(kind: sheet) }
     .onAppear {
       app.openWindowAction = openWindow
@@ -53,6 +57,18 @@ extension MainWindow {
   /// The editor's active tab while the editor is shown.
   var editorTitle: String { app.editor.title.isEmpty ? "Editor" : app.editor.title }
   var editorSubtitle: String { app.editor.title.isEmpty ? "" : "Editor" }
+
+  /// "repository — branch ↑2" while Git is shown (spec 3.1).
+  var gitTitle: String {
+    let repo = app.git.repo
+    guard repo.present, !app.git.startPage else { return "Git" }
+    var title = repo.name
+    let branch = repo.detached ? "detached" : repo.branch
+    if !branch.isEmpty { title += " — " + branch }
+    if repo.ahead > 0 { title += " ↑\(repo.ahead)" }
+    if repo.behind > 0 { title += " ↓\(repo.behind)" }
+    return title
+  }
 
   /// The focused pane's folder, as Finder titles its windows.
   var windowTitle: String {
@@ -244,13 +260,16 @@ struct MainToolbar: ToolbarContent {
     ToolbarItem(placement: .principal) { ModeSwitch() }
     // While the editor is shown, the file actions step aside; jobs and errors stay.
     ToolbarItemGroup(placement: .primaryAction) {
-      if !app.editorShown {
+      if app.mode == .files {
         ToolbarButton(id: "copy", title: "Copy", icon: "doc.on.doc")
         ToolbarButton(id: "move", title: "Move", icon: "arrow.right.doc.on.clipboard")
         ToolbarButton(id: "mkdir", title: "New Folder", icon: "folder.badge.plus")
         ToolbarButton(id: "delete", title: "Delete", icon: "trash")
         ToolbarButton(id: "find", title: "Find", icon: "magnifyingglass")
       }
+    }
+    ToolbarItemGroup(placement: .primaryAction) {
+      if app.mode == .git && app.git.repo.present && !app.git.startPage { GitToolbar() }
     }
     ToolbarItemGroup(placement: .primaryAction) {
       ActivityButton()
@@ -264,7 +283,7 @@ struct MainToolbar: ToolbarContent {
         .help("Show the errors from file operations")
         .explainerAnchor("toolbar.errors") { app.run("toggle_errors") }
       }
-      if !app.editorShown {
+      if app.mode != .editor {
         ToolbarButton(id: "command_palette", title: "Commands", icon: "command")
         ToolbarButton(id: "help", title: "Help", icon: "graduationcap")
       }
@@ -272,27 +291,48 @@ struct MainToolbar: ToolbarContent {
   }
 }
 
-/// The files or the editor in the main window, as the switch key toggles them.
+/// The files, the editor or Git in the main window (spec 3.1).
 struct ModeSwitch: View {
   @Environment(AppController.self) private var app
 
   var body: some View {
-    Picker("Show", selection: Binding(get: { app.editorShown }, set: { editing in
-      if editing != app.editorShown { toggle() }
-    })) {
-      Text("Files").tag(false)
-      Text("Editor").tag(true)
+    Picker("Show", selection: Binding(get: { app.mode }, set: { show($0) })) {
+      Text("Files").tag(AppMode.files)
+      Text("Editor").tag(AppMode.editor)
+      Text("Git").tag(AppMode.git)
     }
     .pickerStyle(.segmented)
     .labelsHidden()
     .fixedSize()
     .disabled(!app.engine.isStarted)
-    .help("Show the files or the editor" + (app.keymap.chord(for: "switch_to_file_commander").map { " (\($0.symbols))" } ?? ""))
-    .explainerAnchor("toolbar.mode") { toggle() }
+    .help(helpText)
+    .explainerAnchor("toolbar.mode") { show(app.mode == .files ? .editor : .files) }
+    .background {
+      // Explainers click the segments by name.
+      HStack(spacing: 0) {
+        Color.clear.explainerAnchor("toolbar.mode.files") { show(.files) }
+        Color.clear.explainerAnchor("toolbar.mode.editor") { show(.editor) }
+        Color.clear.explainerAnchor("toolbar.mode.git") { show(.git) }
+      }
+    }
   }
 
-  private func toggle() {
-    if app.editorShown { app.editor.showFiles() } else { app.run("switch_to_file_commander") }
+  private var helpText: String {
+    let editor = app.keymap.chord(for: "switch_to_file_commander").map { " (\($0.symbols))" } ?? ""
+    let git = app.keymap.chord(for: "show_git").map { " (\($0.symbols))" } ?? ""
+    return "Show the files, the editor\(editor) or Git\(git)"
+  }
+
+  private func show(_ target: AppMode) {
+    guard target != app.mode else { return }
+    switch target {
+    case .git:
+      app.showGit()
+    case .editor:
+      if app.gitShown { app.leaveGit(to: .editor) } else { app.run("switch_to_file_commander") }
+    case .files:
+      if app.gitShown { app.leaveGit(to: .files) } else { app.editor.showFiles() }
+    }
   }
 }
 

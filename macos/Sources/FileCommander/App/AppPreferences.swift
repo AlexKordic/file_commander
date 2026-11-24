@@ -49,6 +49,9 @@ struct AppPreferences: Codable, Equatable {
   var compose = ComposePreferences()
   /// The editor was shown when the app quit; it is shown again at launch.
   var editorWasOpen = false
+  /// The Git view was shown when the app quit; it is shown again at launch.
+  var gitWasOpen = false
+  var git = GitPreferences()
   /// Record the native editor's timing to `<profile>/telemetry` (EditorTelemetry).
   var editorTelemetry = false
   /// The sidebar is shown (the user can hide it with the toolbar button).
@@ -80,6 +83,8 @@ struct AppPreferences: Codable, Equatable {
     terminalEditor = try c.decodeIfPresent(Bool.self, forKey: .terminalEditor) ?? d.terminalEditor
     compose = try c.decodeIfPresent(ComposePreferences.self, forKey: .compose) ?? d.compose
     editorWasOpen = try c.decodeIfPresent(Bool.self, forKey: .editorWasOpen) ?? d.editorWasOpen
+    gitWasOpen = try c.decodeIfPresent(Bool.self, forKey: .gitWasOpen) ?? d.gitWasOpen
+    git = (try? c.decodeIfPresent(GitPreferences.self, forKey: .git)) ?? d.git
     editorTelemetry = try c.decodeIfPresent(Bool.self, forKey: .editorTelemetry) ?? d.editorTelemetry
     sidebarShown = try c.decodeIfPresent(Bool.self, forKey: .sidebarShown) ?? d.sidebarShown
     collapsedSidebarSections = try c.decodeIfPresent([String].self, forKey: .collapsedSidebarSections) ?? d.collapsedSidebarSections

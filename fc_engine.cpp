@@ -1,5 +1,7 @@
 #include "fc_engine.hpp"
 
+#include "fc_engine_git_internal.hpp"
+
 #include "app_model.hpp"
 #include "archive.hpp"
 #include "archive_formats.hpp"
@@ -327,6 +329,9 @@ StartResult start(const StartOptions& options) {
   e.app->enable_workspace(restore);
   e.app->pane(0).restart_initial_load();
   e.app->pane(1).restart_initial_load();
+  git_start(poster(), [weak = std::weak_ptr<Mailbox>(mailbox)] {
+    if (auto m = weak.lock()) m->signal();
+  }, profile_dir());
   return {true, ""};
 }
 
@@ -335,6 +340,7 @@ void stop() {
   if (!e.app) return;
   e.find.reset();
   e.copies.clear();
+  git_stop();
   e.app->checkpoint_workspace(true);
   e.app->save_settings();
   // A job waiting for a password would hold up the shutdown below.
@@ -358,6 +364,7 @@ Changes drain() {
   out.jobs_revision      = e.jobs_revision.load();
   out.errors_revision    = e.errors_revision.load();
   out.bookmarks_revision = e.app->bookmarks_revision();
+  out.git_revision       = git_revision();
   for (auto& request : e.app->take_dialog_requests())
     out.dialogs.push_back({request.name, request.side, strings(request.selected), request.focused.native(), request.origin.native(), request.target.native()});
   out.notices  = e.app->take_notices();

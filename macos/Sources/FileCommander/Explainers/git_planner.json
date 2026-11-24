@@ -1,0 +1,166 @@
+{
+  "id": "git_planner",
+  "title": "Planning a rebase",
+  "order": 38,
+  "duration": 35,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_local_commits": true
+  },
+  "summary": "Rebase onto another branch, or plan one: reorder, reword, edit, squash, fix up, drop and pause, then Start.",
+  "covers": {
+    "anchors": [
+      "git.planner"
+    ],
+    "commands": [
+      "git_rebase_interactive",
+      "git_rebase"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_planner.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_planner.introduction",
+        "title": "Planning a rebase",
+        "narration": "Rebase onto another branch, or plan one: reorder, reword, edit, squash, fix up, drop and pause, then Start.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_planner.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_planner.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "head_subject": "Say which month"
+        }
+      },
+      "timeout": 20,
+      "id": "git_planner.a-eefa31cd69-1"
+    },
+    {
+      "keys": [
+        "@git_go_head"
+      ],
+      "id": "git_planner.a-fbe727fdff-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "page": "commit"
+        }
+      },
+      "id": "git_planner.a-9d78adefa0-1"
+    },
+    {
+      "caption": "The rebase planner",
+      "sub": "The commits not pushed yet, oldest at the top; each row says what becomes of it",
+      "id": "git_planner.a-fbc5dd20ec-1",
+      "presentation": {
+        "id": "git_planner.the-rebase-planner",
+        "title": "The rebase planner",
+        "narration": "The rebase planner. The commits not pushed yet, oldest at the top; each row says what becomes of it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_rebase_interactive"
+      ],
+      "id": "git_planner.a-a3a5ae0a8a-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-planner"
+      },
+      "timeout": 10,
+      "id": "git_planner.a-6fd7a23cf4-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.planner"
+      },
+      "timeout": 15,
+      "id": "git_planner.a-40d5f25052-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_planner.a-c25a6c3880-1"
+    },
+    {
+      "caption": "Squash",
+      "sub": "The newer commit joins the older one; their messages are joined for editing",
+      "id": "git_planner.a-6ec1d88654-1",
+      "presentation": {
+        "id": "git_planner.squash",
+        "title": "Squash",
+        "narration": "Squash. The newer commit joins the older one; their messages are joined for editing.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.planner.squash[2]",
+      "id": "git_planner.a-5f18ebeb00-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_planner.a-c25a6c3880-2"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_planner.a-e85da3d499-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "head_subject": "Note the tide times"
+        }
+      },
+      "timeout": 20,
+      "id": "git_planner.a-f7a3222f61-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_planner.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Rebase onto a branch",
+      "sub": "Branch › Rebase… previews what is replayed and what is skipped, and can open the planner on the same range",
+      "id": "git_planner.a-33c0fdf921-1",
+      "presentation": {
+        "id": "git_planner.rebase-onto-a-branch",
+        "title": "Rebase onto a branch",
+        "narration": "Rebase onto a branch. Branch › Rebase… previews what is replayed and what is skipped, and can open the planner on the same range.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 2000,
+      "id": "git_planner.a-d8f0f76503-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_planner.a-4df2c52c18-1"
+    }
+  ]
+}

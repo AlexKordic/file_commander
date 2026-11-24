@@ -103,6 +103,8 @@ using UpdatedFiles = std::unique_ptr<std::vector<DirItemUpdated>>;
 struct FileChangeFunnel {
   using Callback = std::function<void(UpdatedFiles changes)>;
   static std::unique_ptr<FileChangeFunnel> create(Filepath root, Callback cb);
+  // Every change below `root`, at any depth (the Git view watches a working tree).
+  static std::unique_ptr<FileChangeFunnel> create_recursive(Filepath root, Callback cb);
   virtual ~FileChangeFunnel() = default;
 };
 

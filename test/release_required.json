@@ -29,7 +29,9 @@
     "fc.tutorial.media"
   ],
   "platforms": {
-    "Darwin": ["fc.macos.native_editor"]
+    "Darwin": [
+      "fc.macos.native_editor"
+    ]
   },
   "groups": {
     "recovery": [
@@ -121,6 +123,27 @@
       "engine",
       "editor",
       "large"
+    ],
+    "git": [
+      "process",
+      "program",
+      "parse",
+      "discover",
+      "status",
+      "refs",
+      "log",
+      "watch",
+      "service",
+      "graph",
+      "history",
+      "commit",
+      "diff",
+      "patch",
+      "snapshots",
+      "rewrite",
+      "undo",
+      "apply",
+      "search"
     ]
   },
   "manual": [

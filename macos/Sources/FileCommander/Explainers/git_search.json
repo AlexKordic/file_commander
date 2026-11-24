@@ -1,0 +1,262 @@
+{
+  "id": "git_search",
+  "title": "Searching history",
+  "order": 39,
+  "duration": 45,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Narrow the History list with words and fields: author:, path:, file:, text:, after: and more; Esc brings the graph back.",
+  "covers": {
+    "anchors": [
+      "git.search"
+    ],
+    "commands": [
+      "git_search",
+      "git_save_query"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_search.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_search.introduction",
+        "title": "Searching history",
+        "narration": "Narrow the History list with words and fields: author:, path:, file:, text:, after: and more; Esc brings the graph back.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_search.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_search.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide"
+        }
+      },
+      "timeout": 20,
+      "id": "git_search.a-4eee0c8302-1"
+    },
+    {
+      "caption": "Search",
+      "sub": "A word finds the commits whose message has it",
+      "id": "git_search.a-84f8000a02-1",
+      "presentation": {
+        "id": "git_search.search",
+        "title": "Search",
+        "narration": "Search. A word finds the commits whose message has it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_search"
+      ],
+      "id": "git_search.a-d9492d96c1-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "id": "git_search.a-0be37b237d-1"
+    },
+    {
+      "type": "harbour",
+      "id": "git_search.a-26c02f7c22-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_count": 1
+        }
+      },
+      "timeout": 15,
+      "id": "git_search.a-f643b89830-1"
+    },
+    {
+      "highlight": "git.history",
+      "hold": 1500,
+      "id": "git_search.a-fe06b824e6-1"
+    },
+    {
+      "caption": "File history",
+      "sub": "file: lists the commits that changed a file, through renames, each page showing just that file",
+      "id": "git_search.a-53a6a41740-1",
+      "presentation": {
+        "id": "git_search.file-history",
+        "title": "File history",
+        "narration": "File history. file: lists the commits that changed a file, through renames, each page showing just that file.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "Escape"
+      ],
+      "id": "git_search.a-3b390d553e-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_active": false
+        }
+      },
+      "id": "git_search.a-9fb5b0632c-1"
+    },
+    {
+      "type": "file:guide/harbour.md",
+      "id": "git_search.a-266a581b21-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_count": 2
+        }
+      },
+      "timeout": 15,
+      "id": "git_search.a-22010519bf-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_search.a-c25a6c3880-1"
+    },
+    {
+      "caption": "Added or removed text",
+      "sub": "text: finds the commit that brought a word in or took it out",
+      "id": "git_search.a-7889e41d92-1",
+      "presentation": {
+        "id": "git_search.added-or-removed-text",
+        "title": "Added or removed text",
+        "narration": "Added or removed text. text: finds the commit that brought a word in or took it out.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "Escape"
+      ],
+      "id": "git_search.a-3b390d553e-2"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_active": false
+        }
+      },
+      "id": "git_search.a-9fb5b0632c-2"
+    },
+    {
+      "type": "text:steep",
+      "id": "git_search.a-4e36d1e295-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_count": 1
+        }
+      },
+      "timeout": 15,
+      "id": "git_search.a-f643b89830-2"
+    },
+    {
+      "pause": 1500,
+      "id": "git_search.a-c25a6c3880-2"
+    },
+    {
+      "caption": "Combined",
+      "sub": "Terms side by side must all hold; or, not and parentheses combine them",
+      "id": "git_search.a-8314c0eb2a-1",
+      "presentation": {
+        "id": "git_search.combined",
+        "title": "Combined",
+        "narration": "Combined. Terms side by side must all hold; or, not and parentheses combine them.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "Escape"
+      ],
+      "id": "git_search.a-3b390d553e-3"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_active": false
+        }
+      },
+      "id": "git_search.a-9fb5b0632c-3"
+    },
+    {
+      "type": "path:guide/ -author:nobody after:2026-10-03",
+      "id": "git_search.a-b541ef2f88-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_count": 3
+        }
+      },
+      "timeout": 15,
+      "id": "git_search.a-a714cbdedb-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_search.a-c25a6c3880-3"
+    },
+    {
+      "caption": "Back to the graph",
+      "sub": "Esc clears the search; the selected commit stays selected",
+      "id": "git_search.a-03d0bbda80-1",
+      "presentation": {
+        "id": "git_search.back-to-the-graph",
+        "title": "Back to the graph",
+        "narration": "Back to the graph. Esc clears the search; the selected commit stays selected.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "Escape"
+      ],
+      "id": "git_search.a-3b390d553e-4"
+    },
+    {
+      "wait": {
+        "git": {
+          "search_active": false
+        }
+      },
+      "id": "git_search.a-9fb5b0632c-4"
+    },
+    {
+      "pause": 900,
+      "id": "git_search.a-aec4a9cde4-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_search.a-4df2c52c18-1"
+    }
+  ]
+}

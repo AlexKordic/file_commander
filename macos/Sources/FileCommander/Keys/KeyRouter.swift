@@ -49,6 +49,10 @@ final class KeyRouter {
       return nil
     }
     guard let window = event.window, window.attachedSheet == nil, app.paletteMode == nil, let chord = KeyChord(event: event) else { return event }
+    // Git in the main window: its commands, then the focused control's own keys.
+    if app.gitShown, window.identifier?.rawValue.hasPrefix("main") == true {
+      return app.git.handleKey(event, chord: chord, window: window) ? nil : event
+    }
     if let table = window.firstResponder as? ListingTableView {
       return dispatch(chord, characters: event.characters, side: table.side, event: event) ? nil : event
     }

@@ -2,6 +2,7 @@
 // macOS app imports (fc_engine). Each case runs alone: model_contracts <case>.
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include "app_model.hpp"
 #include "editor_manager.hpp"
 #include "fc_engine.hpp"
@@ -79,6 +80,24 @@ void commands() {
   app.pane(1).restart_initial_load();
   pump(dispatcher, [&] { return !app.pane(0).loading() && !app.pane(1).loading() && app.pane(1).dir().items.size() == 3; }, "panes not loaded");
   for (const auto& command : app_commands()) require(app.available(command.id) || command.id == "tab_close", "no handler for " + command.id);
+  // Default keys: a key may run a pane command and a Git command, never two commands that work at the same time.
+  for (bool mac : {false, true}) {
+    std::map<std::string, std::vector<const AppCommand*>> by_key;
+    for (const auto& command : app_commands()) {
+      auto key = mac ? command.mac_key : command.commander_key;
+      if (key.empty() || command.hidden) continue;
+      for (auto& c : key) c = char(std::tolower((unsigned char)c));
+      by_key[key].push_back(&command);
+    }
+    for (const auto& [key, users] : by_key)
+      for (size_t i = 0; i < users.size(); ++i)
+        for (size_t j = i + 1; j < users.size(); ++j) {
+          const auto& a = *users[i];
+          const auto& b = *users[j];
+          const bool clash = a.scope == "global" || b.scope == "global" || a.scope == b.scope;
+          require(!clash, std::string(mac ? "Mac" : "Commander") + " key " + key + " runs both " + a.id + " and " + b.id);
+        }
+  }
   require(app.palette("ssh").front() == "connect_ssh", "typing ssh must rank Connect to Server first");
   require(app.palette("").size() + 1 == app_commands().size(), "the palette lists every visible command");
   app.set_focused_side(1);

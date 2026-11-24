@@ -239,20 +239,23 @@ target_link_libraries(fc_model PUBLIC fc_core)
 if(APPLE)
   target_link_libraries(fc_model PUBLIC "-framework CoreServices")
 endif()
+# The Git view's engine (doc/dev/git_spec.md, section 20): runs the git program, parses its output and keeps each open repository's model.
+add_library(fc_git STATIC git_process.cpp git_parse.cpp git_core.cpp git_repo.cpp git_service.cpp git_history.cpp git_documents.cpp git_actions.cpp git_undo.cpp git_search.cpp)
+target_link_libraries(fc_git PUBLIC fc_model)
 # The facade the macOS app imports through Swift's C++ interop (macos/).
-add_library(fc_engine STATIC fc_engine.cpp)
-target_link_libraries(fc_engine PUBLIC fc_model)
+add_library(fc_engine STATIC fc_engine.cpp fc_engine_git.cpp)
+target_link_libraries(fc_engine PUBLIC fc_model fc_git)
 if(APPLE)
   # One archive with everything the app links: facade, model, core and Boost.
   set(_fc_engine_bundle "${CMAKE_BINARY_DIR}/libfc_engine_bundle.a")
-  set(_fc_engine_parts $<TARGET_FILE:fc_engine> $<TARGET_FILE:fc_model> $<TARGET_FILE:fc_core>
+  set(_fc_engine_parts $<TARGET_FILE:fc_engine> $<TARGET_FILE:fc_git> $<TARGET_FILE:fc_model> $<TARGET_FILE:fc_core>
     $<TARGET_FILE:Boost::filesystem> $<TARGET_FILE:Boost::json> $<TARGET_FILE:Boost::container>)
   if(TARGET Boost::atomic)
     list(APPEND _fc_engine_parts $<TARGET_FILE:Boost::atomic>)
   endif()
   add_custom_command(OUTPUT "${_fc_engine_bundle}"
     COMMAND libtool -static -no_warning_for_no_symbols -o "${_fc_engine_bundle}" ${_fc_engine_parts}
-    DEPENDS fc_engine fc_model fc_core Boost::filesystem Boost::json Boost::container
+    DEPENDS fc_engine fc_git fc_model fc_core Boost::filesystem Boost::json Boost::container
     COMMENT "Bundling the engine libraries for the macOS app"
     VERBATIM)
   add_custom_target(fc_engine_bundle ALL DEPENDS "${_fc_engine_bundle}")
@@ -264,6 +267,14 @@ if(BUILD_TESTING)
   foreach(_case panes commands rate engine editor new_file)
     add_test(NAME fc.model.${_case} COMMAND fc_model_tests ${_case})
     set_tests_properties(fc.model.${_case} PROPERTIES LABELS "core;unit;model" TIMEOUT 30)
+  endforeach()
+  # The Git engine against the real git program, in a hermetic environment (private HOME and configuration).
+  add_executable(fc_git_tests test/git_contracts.cpp)
+  target_link_libraries(fc_git_tests PRIVATE fc_engine)
+  target_compile_definitions(fc_git_tests PRIVATE FC_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  foreach(_case process program parse discover status refs log watch service graph history commit diff patch snapshots search rewrite undo apply)
+    add_test(NAME fc.git.${_case} COMMAND fc_git_tests ${_case})
+    set_tests_properties(fc.git.${_case} PROPERTIES LABELS "core;unit;git" TIMEOUT 60)
   endforeach()
   add_test(NAME fc.model.large COMMAND fc_model_tests large)
   set_tests_properties(fc.model.large PROPERTIES LABELS "extended;benchmark;model" TIMEOUT 120)
@@ -415,9 +426,13 @@ if(FC_BUILD_FRESH)
   # native editor takes to build. FC's own profile, `fc-release`, is release
   # with opt-level 3; it builds into target/fc-release, so a plain
   # `cargo build --release` in the checkout keeps its own output.
+  # Proc macros are left unstripped: with Xcode 27.2, stripping some of them
+  # (rquickjs-macro) yields a dylib dyld rejects ("mis-aligned LINKEDIT string
+  # pool"), and rustc then reports "can't find crate" for it.
   set(_fresh_profile_args --profile fc-release
     --config "profile.fc-release.inherits=\"release\""
-    --config "profile.fc-release.opt-level=3")
+    --config "profile.fc-release.opt-level=3"
+    --config "profile.fc-release.build-override.strip=\"none\"")
   set(_fresh_built_bin "${FC_FRESH_SOURCE_DIR}/target/fc-release/fresh")
   set(_fresh_stage_dir "${CMAKE_BINARY_DIR}/third_party/fresh/bin")
   set(_fresh_stage_bin "${_fresh_stage_dir}/fresh")

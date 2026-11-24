@@ -37,8 +37,14 @@ struct CommandList: View {
   @State private var selection = 0
   @FocusState private var focused: Bool
 
+  /// The commands of the shown face: Git's while Git is shown, the panes' otherwise.
+  private func matches(_ query: String) -> [String] {
+    let scopes = Keymap.scopes(for: app.mode)
+    return app.engine.palette(query).filter { scopes.contains(app.engine.command($0)?.scope ?? "global") }
+  }
+
   var body: some View {
-    let ids = app.engine.palette(query)
+    let ids = matches(query)
     VStack(spacing: 0) {
       HStack(spacing: 10) {
         Image(systemName: "command").font(.title2).foregroundStyle(.secondary)
@@ -88,7 +94,7 @@ struct CommandList: View {
       app.paletteSelection = ids.first
       DispatchQueue.main.async { focused = true }
     }
-    .onChange(of: query) { selection = 0; app.paletteSelection = app.engine.palette(query).first }
+    .onChange(of: query) { selection = 0; app.paletteSelection = matches(query).first }
     .onChange(of: selection) { _, new in app.paletteSelection = ids.indices.contains(new) ? ids[new] : nil }
   }
 

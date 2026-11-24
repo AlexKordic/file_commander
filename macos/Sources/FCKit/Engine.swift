@@ -24,6 +24,8 @@ public final class Engine {
   public private(set) var isStarted = false
   /// Bumped whenever a pane's rows may have changed; listings reload on it.
   public private(set) var listingRevision: [UInt64] = [0, 0]
+  /// Changes whenever anything the Git view shows changed; its models refresh on it.
+  public private(set) var gitRevision: UInt64 = 0
 
   /// Requests from commands (dialogs to show), notices (short confirmations)
   /// and editor attaches, delivered after each drain.
@@ -109,6 +111,7 @@ public final class Engine {
     }
     let rate = fce.transfer_rate()
     if rate != transferRate { transferRate = rate }
+    if changes.git_revision != gitRevision { gitRevision = changes.git_revision }
     last = changes
     for request in changes.dialogs {
       onDialog?(DialogRequest(name: String(request.name), side: Int(request.side), selected: Engine.strings(request.selected),
@@ -432,8 +435,8 @@ public final class Engine {
     }
   }
 
-  private static func strings(_ list: fce.StringList) -> [String] { list.map { String($0) } }
-  private static func cxx(_ list: [String]) -> fce.StringList {
+  static func strings(_ list: fce.StringList) -> [String] { list.map { String($0) } }
+  static func cxx(_ list: [String]) -> fce.StringList {
     var v = fce.StringList()
     for s in list { v.push_back(std.string(s)) }
     return v

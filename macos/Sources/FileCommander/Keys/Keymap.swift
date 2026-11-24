@@ -28,19 +28,29 @@ struct Keymap {
     return chord
   }
 
-  func command(for chord: KeyChord) -> String? {
-    for command in commands where !command.hidden {
+  /// The scopes whose keys work in a mode: global commands everywhere, pane commands with the files, Git commands in Git.
+  static func scopes(for mode: AppMode) -> Set<String> {
+    mode == .git ? ["global", "git"] : ["global", "panel"]
+  }
+
+  /// The command a chord runs in a mode (the editor's app keys are global ones).
+  func command(for chord: KeyChord, mode: AppMode = .files) -> String? {
+    let scopes = Keymap.scopes(for: mode)
+    for command in commands where !command.hidden && scopes.contains(command.scope) {
       if self.chord(for: command.id) == chord { return command.id }
     }
     return nil
   }
 
-  /// Validates a rebinding; returns why it can't be used, or nil.
+  /// Validates a rebinding; returns why it can't be used, or nil. A key may run one
+  /// pane command and one Git command, never two commands that work at the same time.
   func conflict(binding chord: KeyChord, to id: String) -> String? {
     if Keymap.reserved.contains(chord) { return "\(chord.symbols) is reserved by macOS" }
-    if let other = command(for: chord), other != id {
-      let title = commands.first { $0.id == other }?.title ?? other
-      return "\(chord.symbols) already runs “\(title)”"
+    let scope = commands.first { $0.id == id }?.scope ?? "global"
+    for command in commands where !command.hidden && command.id != id && self.chord(for: command.id) == chord {
+      if scope == "global" || command.scope == "global" || command.scope == scope {
+        return "\(chord.symbols) already runs “\(command.title)”"
+      }
     }
     return nil
   }

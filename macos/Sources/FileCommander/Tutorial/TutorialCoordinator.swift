@@ -138,7 +138,7 @@ final class TutorialCoordinator: ExplainerHost {
     if snapshot == nil { snapshot = resume?.snapshot ?? takeSnapshot() }
     // Explainers point at sidebar rows, so the sidebar and its sections are open while they run.
     app.preferences.collapsedSidebarSections = []
-    if !app.editorShown { app.sidebarVisible = .all }
+    if !app.filesHidden { app.sidebarVisible = .all }
     // After a restart, jobs restored from the journal are the user's unless the explainer adopts them.
     if jobFloor == nil { jobFloor = app.engine.jobs.map(\.id).max() ?? 0 }
     if observer == nil {
@@ -337,6 +337,18 @@ final class TutorialCoordinator: ExplainerHost {
     if script.needs("editor") { stopTutorialEditor(removeHome: true) }
     try world.build()
     if script.needs("editor") { try world.writeFreshConfiguration(options: recordingOptions) }
+    if script.needs("git") {
+      // The Git view's program; the explainer's repository is made with it.
+      let deadline = Date().addingTimeInterval(15)
+      while !app.git.program.ready && Date() < deadline { try await Task.sleep(for: .milliseconds(100)) }
+      guard app.git.program.usable else {
+        throw ExplainerFailure(script: script.id, step: 0, message: "Git is needed for this explainer: \(app.git.program.error)")
+      }
+      try world.buildGitRepository(git: app.git.program.path)
+      if script.needs("git_changes") { try world.addGitChanges() }
+      if script.needs("git_conflict") { try world.addGitConflict(git: app.git.program.path) }
+      if script.needs("git_local_commits") { try world.addGitLocalCommits(git: app.git.program.path) }
+    }
     Engine.setEndpointCommand(host: TutorialWorld.demoHost, command: world.demoSSH.path)
     if script.needs("editor") {
       let path = world.bin.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")
@@ -361,6 +373,11 @@ final class TutorialCoordinator: ExplainerHost {
     app.engine.setTransferRate(snapshot?.transferRate ?? 0, persist: false)
     app.editor.native.benchFrameDelay = 0
     if app.editor.running && script.needs("editor") { app.editor.detachAll() }
+    if script.needs("git") {
+      // The explainer's repository tabs go, and the window shows the files again.
+      for tab in app.git.tabs where world.contains(tab.path) { app.git.close(tab.id) }
+      if app.gitShown { app.leaveGit(to: .files) }
+    }
     for id in ["activity", "errors", "find"] {
       NSApp.windows.first { $0.identifier?.rawValue.hasPrefix(id) == true }?.close()
     }
@@ -872,6 +889,31 @@ final class TutorialCoordinator: ExplainerHost {
       guard let pattern = value["contains"]?.string, let regex = try? NSRegularExpression(pattern: pattern) else { return false }
       let text = app.editor.screenLines.joined(separator: "\n")
       return regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    case "git":
+      // The Git view: shown, which repository, and what its working tree holds (spec 25.5).
+      let git = app.git
+      if let shown = value["mode"]?.bool, app.gitShown != shown { return false }
+      if let start = value["start"]?.bool, git.startPage != start { return false }
+      if let n = value["tabs"]?.number, git.tabs.count != Int(n) { return false }
+      let repo = git.repo
+      if let name = value["repo"]?.string, git.startPage || !repo.present || repo.name != name || !repo.loaded { return false }
+      if let branch = value["branch"]?.string, repo.branch != branch { return false }
+      if let clean = value["clean"]?.bool, !repo.loaded || (repo.changeCount == 0) != clean { return false }
+      if let n = value["staged"]?.number, repo.staged != Int(n) { return false }
+      if let n = value["changed"]?.number, repo.unstaged != Int(n) { return false }
+      if let n = value["untracked"]?.number, repo.untracked != Int(n) { return false }
+      if let n = value["conflicts"]?.number, repo.conflicted != Int(n) { return false }
+      if let n = value["ahead"]?.number, repo.ahead != Int(n) { return false }
+      if let n = value["behind"]?.number, repo.behind != Int(n) { return false }
+      if let n = value["stash_count"]?.number, repo.stashes != Int(n) { return false }
+      if let operation = value["operation"]?.string, repo.operation != operation { return false }
+      if let selected = value["selected"]?.string, git.selectionDescription != selected { return false }
+      if let page = value["page"]?.string, !git.selectionDescription.hasPrefix(page) { return false }
+      if let unfolded = value["unfolded"]?.string, !git.state.unfolded.contains(where: { $0.hasSuffix(":" + unfolded) }) { return false }
+      if let subject = value["head_subject"]?.string, git.headSubject != subject { return false }
+      if let active = value["search_active"]?.bool, git.search.active != active { return false }
+      if let n = value["search_count"]?.number, !git.search.active || git.search.running || git.search.count != Int(n) { return false }
+      return true
     case "bookmark": return app.engine.bookmarks.contains { $0.title == value.string || $0.path.hasSuffix(value.string ?? "\u{0}") }
     case "no_bookmark": return !app.engine.bookmarks.contains { $0.title == value.string }
     case "transfer_rate": return app.engine.transferRate == TutorialCoordinator.parseRate(value.string ?? "\(Int(value.number ?? 0))")

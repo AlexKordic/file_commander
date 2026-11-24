@@ -19,6 +19,7 @@ enum SheetKind: Identifiable {
   case askpass(AskpassPrompt)
   case welcome
   case confirmCrash(String)
+  case git(GitSheet)
 
   var id: String {
     switch self {
@@ -35,8 +36,14 @@ enum SheetKind: Identifiable {
     case .askpass(let p): return "askpass-\(p.id)"
     case .welcome: return "welcome"
     case .confirmCrash: return "crash"
+    case .git(let sheet): return sheet.id
     }
   }
+}
+
+/// What the main window shows: the panes, the editor or the Git view.
+enum AppMode: String {
+  case files, editor, git
 }
 
 enum PaletteMode: Equatable {
@@ -96,13 +103,20 @@ final class AppController {
   var hud: String?
   var startError: String?
   var sidebarVisible = NavigationSplitViewVisibility.all {
-    // Remembered across launches, except the fold while the editor is shown.
+    // Remembered across launches, except the fold while the editor or Git is shown.
     didSet {
       let shown = sidebarVisible != .detailOnly
-      if !editorShown, preferences.sidebarShown != shown { preferences.sidebarShown = shown }
+      if !filesHidden, preferences.sidebarShown != shown { preferences.sidebarShown = shown }
     }
   }
-  @ObservationIgnored private var sidebarBeforeEditor: NavigationSplitViewVisibility?
+  /// The sidebar as the files had it, while the editor or Git is shown.
+  @ObservationIgnored private var sidebarBeforeHide: NavigationSplitViewVisibility?
+  /// The Git view is shown in the main window in place of the panes (or the editor).
+  private(set) var gitShown = false
+  @ObservationIgnored private var modeBeforeGit = AppMode.files
+  @ObservationIgnored private var leavingEditorForGit = false
+  @ObservationIgnored let git = GitController()
+  @ObservationIgnored lazy var gitMenus = GitMenus(app: self)
   var findRoot = ""
   /// Bumped to ask a pane to take keyboard focus (after the focused side changes).
   var focusRequest = 0
@@ -213,6 +227,7 @@ final class AppController {
       }
     }
     editor.app = self
+    git.start(app: self)
     watchJobForMenus()
     engine.onAttach = { [weak self] in self?.editor.attach($0, app: self) }
     engine.setEditorSwitchKey(editorSwitchKey)
@@ -225,6 +240,9 @@ final class AppController {
       tutorial.resumeAfterRelaunch()
     } else if !preferences.welcomeShown && !arguments.contains("--run-explainer") && !arguments.contains("--export-explainer") {
       sheet = .welcome
+    } else if preferences.gitWasOpen && !arguments.contains("--run-explainer") && !arguments.contains("--export-explainer") {
+      // Git comes back as it was left at quit, without opening the focused folder's repository.
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.showGit(follow: false) }
     } else if preferences.editorWasOpen && !arguments.contains("--run-explainer") && !arguments.contains("--export-explainer") {
       // The editor comes back as it was left at quit.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
@@ -235,7 +253,11 @@ final class AppController {
 
   func stop() {
     tutorial.stopForQuit()
-    if !CommandLine.arguments.contains("--run-explainer") { preferences.editorWasOpen = editor.running }
+    if !CommandLine.arguments.contains("--run-explainer") {
+      preferences.editorWasOpen = editor.running
+      preferences.gitWasOpen = gitShown
+    }
+    git.stop()
     editor.detachAll()
     EditorTelemetry.shared.stop()
     engine.stop()
@@ -289,10 +311,19 @@ final class AppController {
     }
     paletteMode = nil
     if sheet != nil { return false }
+    // While Git is shown, the tab and refresh commands act on its repositories, and pane commands on nothing.
+    // Git's own commands go through the engine (counted, seen by scripts) and come back as a request.
+    if gitShown {
+      let scope = engine.command(id)?.scope
+      if scope != "git", git.run(id) { return true }
+      if scope == "panel" { return false }
+    } else if engine.command(id)?.scope == "git" {
+      return false
+    }
     let before = engine.focusedSide
     let ran = engine.execute(id)
     // The keyboard goes with the focused pane, unless a text field is being edited.
-    if engine.focusedSide != before, !editorShown, let table = listing(engine.focusedSide), let window = table.window,
+    if engine.focusedSide != before, !filesHidden, let table = listing(engine.focusedSide), let window = table.window,
        window.firstResponder is ListingTableView || !(window.firstResponder is NSText) {
       window.makeFirstResponder(table)
     }
@@ -325,6 +356,8 @@ final class AppController {
     case "RestartEditor": sheet = .restartEditor
     case "SimulateCrash": tutorial.simulateCrash()
     case "RunScript": runScript("")
+    case "ShowGit": toggleGit()
+    case let name where name.hasPrefix("git_"): _ = git.run(name)
     default: engine.reportError("Unknown dialog \(request.name)")
     }
   }
@@ -341,6 +374,10 @@ final class AppController {
     }
     scripts.run(script: script, theme: theme)
   }
+
+  /// A picker over references or commits, shown in the palette's place (Go to Reference…, Go to Commit…).
+  enum GitPicker { case reference, commit }
+  var gitPicker: GitPicker?
 
   var settingsTab = SettingsTab.general
   func openSettings(tab: SettingsTab) {
@@ -409,14 +446,69 @@ final class AppController {
   /// The editor is shown in the main window in place of the panes.
   var editorShown: Bool { editor.shown }
 
+  /// What the main window shows.
+  var mode: AppMode { gitShown ? .git : (editorShown ? .editor : .files) }
+
+  /// The panes are not shown: the editor or Git is.
+  var filesHidden: Bool { editorShown || gitShown }
+
+  /// Shows Git, or goes back to the face it was shown from.
+  func toggleGit() {
+    if gitShown { leaveGit() } else { showGit() }
+  }
+
+  /// Shows the Git view. `follow` opens the repository of the focused folder (or the editor's file) when Settings › Git says so.
+  func showGit(follow: Bool = true) {
+    if follow { git.followCurrentFolder() }
+    guard !gitShown else { return }
+    modeBeforeGit = mode
+    paletteMode = nil
+    glob = nil
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    if editorShown {
+      // The editor steps aside; its sidebar fold stays, and the panes don't take the keyboard.
+      leavingEditorForGit = true
+      editor.showFiles()
+      leavingEditorForGit = false
+    } else {
+      withTransaction(instant) {
+        sidebarBeforeHide = sidebarVisible
+        sidebarVisible = .detailOnly
+      }
+    }
+    gitShown = true
+    if let window = mainWindow, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
+    git.shown()
+  }
+
+  /// Leaves the Git view for the face it was shown from, or for `target`.
+  func leaveGit(to target: AppMode? = nil) {
+    guard gitShown else { return }
+    let target = target ?? modeBeforeGit
+    gitShown = false
+    git.hidden()
+    if target == .editor {
+      if let error = engine.switchToEditor() { engine.reportError(error) }
+      return
+    }
+    var instant = Transaction()
+    instant.disablesAnimations = true
+    withTransaction(instant) {
+      if let before = sidebarBeforeHide { sidebarVisible = before }
+      sidebarBeforeHide = nil
+    }
+    focusPane(engine.focusedSide)
+  }
+
   /// The main window, where the panes and the editor are shown.
   var mainWindow: NSWindow? { NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true } }
 
   /// Shows or hides the sidebar of the files view; while the editor is shown,
   /// it takes effect when the files come back.
   func setSidebarShown(_ shown: Bool) {
-    if editorShown {
-      sidebarBeforeEditor = shown ? .all : .detailOnly
+    if filesHidden {
+      sidebarBeforeHide = shown ? .all : .detailOnly
       preferences.sidebarShown = shown
     } else {
       sidebarVisible = shown ? .all : .detailOnly
@@ -432,15 +524,21 @@ final class AppController {
     if shown {
       paletteMode = nil
       glob = nil
-      withTransaction(instant) {
-        sidebarBeforeEditor = sidebarVisible
-        sidebarVisible = .detailOnly
+      if gitShown {
+        // The editor takes over from Git (Open in Editor, the switch key); the sidebar is already folded.
+        gitShown = false
+        git.hidden()
+      } else {
+        withTransaction(instant) {
+          sidebarBeforeHide = sidebarVisible
+          sidebarVisible = .detailOnly
+        }
       }
       if let window = mainWindow, !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
-    } else {
+    } else if !leavingEditorForGit {
       withTransaction(instant) {
-        if let before = sidebarBeforeEditor { sidebarVisible = before }
-        sidebarBeforeEditor = nil
+        if let before = sidebarBeforeHide { sidebarVisible = before }
+        sidebarBeforeHide = nil
       }
       focusPane(engine.focusedSide)
     }
@@ -472,5 +570,5 @@ final class AppController {
 }
 
 enum SettingsTab: String, Hashable {
-  case general, keys, appearance, transfers, editor, tutorial
+  case general, keys, appearance, transfers, editor, git, tutorial
 }

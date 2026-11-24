@@ -1,0 +1,192 @@
+{
+  "id": "git_conflict",
+  "title": "Resolving a conflict",
+  "order": 36,
+  "duration": 50,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_conflict": true
+  },
+  "summary": "A merge stopped on a conflict: take one side in the merge editor, save, and commit the merge.",
+  "covers": {
+    "anchors": [
+      "git.banner.operation",
+      "git.merge"
+    ],
+    "commands": [
+      "git_skip",
+      "git_abort"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_conflict.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_conflict.introduction",
+        "title": "Resolving a conflict",
+        "narration": "A merge stopped on a conflict: take one side in the merge editor, save, and commit the merge.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_conflict.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_conflict.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "operation": "merge",
+          "conflicts": 1
+        }
+      },
+      "timeout": 20,
+      "id": "git_conflict.a-66a5aa44ba-1"
+    },
+    {
+      "keys": [
+        "@git_go_working_tree"
+      ],
+      "id": "git_conflict.a-de458581cd-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "selected": "changes"
+        }
+      },
+      "id": "git_conflict.a-e3ff601ad3-1"
+    },
+    {
+      "caption": "A merge stopped",
+      "sub": "Both branches changed the same line; the banner says what is going on",
+      "id": "git_conflict.a-2aa7e0111c-1",
+      "presentation": {
+        "id": "git_conflict.a-merge-stopped",
+        "title": "A merge stopped",
+        "narration": "A merge stopped. Both branches changed the same line; the banner says what is going on.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.banner.operation",
+      "hold": 1800,
+      "id": "git_conflict.a-6071a5afdd-1"
+    },
+    {
+      "caption": "The merge editor",
+      "sub": "Each conflict with both sides; take one, both, or write the result",
+      "id": "git_conflict.a-c32d928f27-1",
+      "presentation": {
+        "id": "git_conflict.the-merge-editor",
+        "title": "The merge editor",
+        "narration": "The merge editor. Each conflict with both sides; take one, both, or write the result.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.file.resolve[path=guide/cliffs.md]",
+      "id": "git_conflict.a-d1e62b8e06-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.merge"
+      },
+      "timeout": 10,
+      "id": "git_conflict.a-0bdeb9ecd9-1"
+    },
+    {
+      "pause": 1200,
+      "id": "git_conflict.a-538d34278b-1"
+    },
+    {
+      "click": "git.merge.take_theirs[1]",
+      "id": "git_conflict.a-fb22cb5218-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_conflict.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Save and stage",
+      "sub": "The file is written and marked resolved",
+      "id": "git_conflict.a-d1ffd5b285-1",
+      "presentation": {
+        "id": "git_conflict.save-and-stage",
+        "title": "Save and stage",
+        "narration": "Save and stage. The file is written and marked resolved.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.merge.save",
+      "id": "git_conflict.a-f7e9404f09-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "conflicts": 0
+        }
+      },
+      "timeout": 15,
+      "id": "git_conflict.a-acc488cab9-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_conflict.a-aec4a9cde4-2"
+    },
+    {
+      "caption": "Commit the merge",
+      "sub": "The message git prepared is in the box; the button finishes the merge",
+      "id": "git_conflict.a-b8f181f834-1",
+      "presentation": {
+        "id": "git_conflict.commit-the-merge",
+        "title": "Commit the merge",
+        "narration": "Commit the merge. The message git prepared is in the box; the button finishes the merge.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_continue"
+      ],
+      "id": "git_conflict.a-1721d93610-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "operation": "",
+          "head_subject": "Merge branch 'feature/fort'"
+        }
+      },
+      "timeout": 20,
+      "id": "git_conflict.a-dde48b4cf9-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_conflict.a-aec4a9cde4-3"
+    },
+    {
+      "uncaption": true,
+      "id": "git_conflict.a-4df2c52c18-1"
+    }
+  ]
+}

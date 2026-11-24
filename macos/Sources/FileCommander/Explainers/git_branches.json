@@ -1,0 +1,251 @@
+{
+  "id": "git_branches",
+  "title": "Branches",
+  "order": 33,
+  "duration": 60,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Create a branch, check out another, and merge one into the current branch; every sheet shows its git command.",
+  "covers": {
+    "anchors": [
+      "toolbar.git.branch",
+      "git.sheet.command"
+    ],
+    "commands": [
+      "git_rename_branch",
+      "git_delete_branch",
+      "git_set_upstream",
+      "git_unset_upstream",
+      "git_new_tag"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_branches.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_branches.introduction",
+        "title": "Branches",
+        "narration": "Create a branch, check out another, and merge one into the current branch; every sheet shows its git command.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_branches.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_branches.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "branch": "main"
+        }
+      },
+      "timeout": 20,
+      "id": "git_branches.a-536aef07ee-1"
+    },
+    {
+      "caption": "A new branch",
+      "sub": "It starts at the selected commit, or at HEAD; the sheet shows the git command it will run",
+      "id": "git_branches.a-5dd3e9047b-1",
+      "presentation": {
+        "id": "git_branches.a-new-branch",
+        "title": "A new branch",
+        "narration": "A new branch. It starts at the selected commit, or at HEAD; the sheet shows the git command it will run.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_new_branch"
+      ],
+      "id": "git_branches.a-68a28a539e-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-new-branch"
+      },
+      "id": "git_branches.a-19dbed3bf2-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "timeout": 5,
+      "id": "git_branches.a-afab3d9700-1"
+    },
+    {
+      "type": "photos",
+      "id": "git_branches.a-a423c7488f-1"
+    },
+    {
+      "highlight": "git.sheet.command",
+      "hold": 1600,
+      "id": "git_branches.a-a8ad7afab1-1"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_branches.a-e85da3d499-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "branch": "photos"
+        }
+      },
+      "timeout": 15,
+      "id": "git_branches.a-c0491cb51a-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_branches.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Check out another branch",
+      "sub": "Pick it by name; the branch button in the toolbar does the same",
+      "id": "git_branches.a-834e0e69fd-1",
+      "presentation": {
+        "id": "git_branches.check-out-another-branch",
+        "title": "Check out another branch",
+        "narration": "Check out another branch. Pick it by name; the branch button in the toolbar does the same.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "toolbar.git.branch",
+      "hold": 1200,
+      "id": "git_branches.a-3ffed2bdbe-1"
+    },
+    {
+      "keys": [
+        "@git_checkout"
+      ],
+      "id": "git_branches.a-ff4fb5a28b-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-pick-checkout"
+      },
+      "id": "git_branches.a-9b0a77e2ed-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "timeout": 5,
+      "id": "git_branches.a-afab3d9700-2"
+    },
+    {
+      "type": "main",
+      "id": "git_branches.a-aef42cd71e-1"
+    },
+    {
+      "keys": [
+        "Enter"
+      ],
+      "id": "git_branches.a-332a45bb8d-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "branch": "main"
+        }
+      },
+      "timeout": 15,
+      "id": "git_branches.a-ed7fc014b6-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_branches.a-aec4a9cde4-2"
+    },
+    {
+      "caption": "Merge a branch into the current one",
+      "sub": "Fast-forward when possible, or always a merge commit; the sheet says which",
+      "id": "git_branches.a-e2d76e59a1-1",
+      "presentation": {
+        "id": "git_branches.merge-a-branch-into-the-current-one",
+        "title": "Merge a branch into the current one",
+        "narration": "Merge a branch into the current one. Fast-forward when possible, or always a merge commit; the sheet says which.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_merge"
+      ],
+      "id": "git_branches.a-ac89654b6e-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-pick-merge"
+      },
+      "id": "git_branches.a-aa72674e61-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "timeout": 5,
+      "id": "git_branches.a-afab3d9700-3"
+    },
+    {
+      "type": "feature/maps",
+      "id": "git_branches.a-385c5436f6-1"
+    },
+    {
+      "keys": [
+        "Enter"
+      ],
+      "id": "git_branches.a-332a45bb8d-2"
+    },
+    {
+      "wait": {
+        "sheet": "git-merge"
+      },
+      "timeout": 5,
+      "id": "git_branches.a-20e9e1edd3-1"
+    },
+    {
+      "pause": 1200,
+      "id": "git_branches.a-538d34278b-1"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_branches.a-e85da3d499-2"
+    },
+    {
+      "wait": {
+        "git": {
+          "head_subject": "Merge feature/maps into main"
+        }
+      },
+      "timeout": 20,
+      "id": "git_branches.a-3391b558ff-1"
+    },
+    {
+      "pause": 1200,
+      "id": "git_branches.a-538d34278b-2"
+    },
+    {
+      "uncaption": true,
+      "id": "git_branches.a-4df2c52c18-1"
+    }
+  ]
+}

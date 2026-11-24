@@ -15,6 +15,7 @@ struct SettingsView: View {
       ThemeEditor().tabItem { Label("Appearance", systemImage: "paintpalette") }.tag(SettingsTab.appearance)
       TransferSettings().tabItem { Label("Transfers", systemImage: "speedometer") }.tag(SettingsTab.transfers)
       EditorSettings().tabItem { Label("Editor", systemImage: "chevron.left.forwardslash.chevron.right") }.tag(SettingsTab.editor)
+      GitSettings().tabItem { Label("Git", systemImage: "arrow.triangle.branch") }.tag(SettingsTab.git)
       TutorialSettings().tabItem { Label("Tutorial", systemImage: "graduationcap") }.tag(SettingsTab.tutorial)
     }
     .frame(width: 860, height: 600)

@@ -1,0 +1,286 @@
+{
+  "id": "git_history",
+  "title": "Reading history",
+  "order": 31,
+  "duration": 60,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "The history with its graph, a commit page with its files and diffs, and moving around by keyboard.",
+  "covers": {
+    "anchors": [
+      "git.history",
+      "git.refs",
+      "git.commit.header",
+      "git.status.log"
+    ],
+    "commands": [
+      "git_back",
+      "git_forward",
+      "git_go_head",
+      "git_go_working_tree",
+      "git_go_parent",
+      "git_go_child",
+      "git_go_second_parent",
+      "git_go_reference",
+      "git_go_commit",
+      "git_focus_references",
+      "git_focus_history",
+      "git_focus_detail",
+      "git_filter_references",
+      "git_unfold_all",
+      "git_fold_all",
+      "git_toggle_whitespace",
+      "git_more_context",
+      "git_less_context",
+      "git_whole_file",
+      "git_current_branch_only",
+      "git_first_parents_only",
+      "git_show_all_refs",
+      "git_command_log",
+      "git_copy_hash"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_history.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_history.introduction",
+        "title": "Reading history",
+        "narration": "The history with its graph, a commit page with its files and diffs, and moving around by keyboard.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_history.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_history.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide"
+        }
+      },
+      "timeout": 20,
+      "id": "git_history.a-4eee0c8302-1"
+    },
+    {
+      "caption": "Every commit, with its graph",
+      "sub": "Branches are lanes; labels name the branches and tags on a commit",
+      "id": "git_history.a-1fc8a8b880-1",
+      "presentation": {
+        "id": "git_history.every-commit-with-its-graph",
+        "title": "Every commit, with its graph",
+        "narration": "Every commit, with its graph. Branches are lanes; labels name the branches and tags on a commit.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.history",
+      "hold": 2000,
+      "id": "git_history.a-f031b5e198-1"
+    },
+    {
+      "caption": "Branches, remotes and tags",
+      "sub": "Click one to go to its commit",
+      "id": "git_history.a-bba8222ac9-1",
+      "presentation": {
+        "id": "git_history.branches-remotes-and-tags",
+        "title": "Branches, remotes and tags",
+        "narration": "Branches, remotes and tags. Click one to go to its commit.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.refs",
+      "hold": 1500,
+      "id": "git_history.a-2a2e30851f-1"
+    },
+    {
+      "click": "git.ref[name=feature/maps]",
+      "id": "git_history.a-90f172ffef-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "page": "commit"
+        }
+      },
+      "timeout": 10,
+      "id": "git_history.a-6cf8d8a71f-1"
+    },
+    {
+      "caption": "A commit, file by file",
+      "sub": "Its message and author, then its files with their diffs",
+      "id": "git_history.a-6ba6cd706b-1",
+      "presentation": {
+        "id": "git_history.a-commit-file-by-file",
+        "title": "A commit, file by file",
+        "narration": "A commit, file by file. Its message and author, then its files with their diffs.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "wait": {
+        "anchor": "git.commit.header"
+      },
+      "timeout": 10,
+      "id": "git_history.a-b9915acf3c-1"
+    },
+    {
+      "highlight": "git.commit.header",
+      "hold": 1800,
+      "id": "git_history.a-003f473f47-1"
+    },
+    {
+      "caption": "Move along the graph",
+      "sub": "Go to the parent, and back again",
+      "id": "git_history.a-abd4f96baf-1",
+      "presentation": {
+        "id": "git_history.move-along-the-graph",
+        "title": "Move along the graph",
+        "narration": "Move along the graph. Go to the parent, and back again.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_go_parent"
+      ],
+      "id": "git_history.a-58eb38666b-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_history.a-aec4a9cde4-1"
+    },
+    {
+      "keys": [
+        "@git_back"
+      ],
+      "id": "git_history.a-5d51d1e6df-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_history.a-aec4a9cde4-2"
+    },
+    {
+      "keys": [
+        "@git_forward"
+      ],
+      "id": "git_history.a-85bd6903ae-1"
+    },
+    {
+      "pause": 700,
+      "id": "git_history.a-d528edc5cd-1"
+    },
+    {
+      "caption": "The checked-out commit and the working tree",
+      "sub": "Go to HEAD; Go to Working Tree shows what is not committed yet",
+      "id": "git_history.a-03062a9aeb-1",
+      "presentation": {
+        "id": "git_history.the-checked-out-commit-and-the-working-tree",
+        "title": "The checked-out commit and the working tree",
+        "narration": "The checked-out commit and the working tree. Go to HEAD; Go to Working Tree shows what is not committed yet.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_go_head"
+      ],
+      "id": "git_history.a-fbe727fdff-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "page": "commit"
+        }
+      },
+      "id": "git_history.a-9d78adefa0-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_history.a-aec4a9cde4-3"
+    },
+    {
+      "keys": [
+        "@git_go_working_tree"
+      ],
+      "id": "git_history.a-de458581cd-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "selected": "changes"
+        }
+      },
+      "id": "git_history.a-e3ff601ad3-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_history.a-aec4a9cde4-4"
+    },
+    {
+      "caption": "What File Commander ran",
+      "sub": "Every git command, with its output, in the command log",
+      "id": "git_history.a-2b139cfe4e-1",
+      "presentation": {
+        "id": "git_history.what-file-commander-ran",
+        "title": "What File Commander ran",
+        "narration": "What File Commander ran. Every git command, with its output, in the command log.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_command_log"
+      ],
+      "id": "git_history.a-3c2b8098cc-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.log"
+      },
+      "timeout": 5,
+      "id": "git_history.a-49cfe33fdd-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_history.a-c25a6c3880-1"
+    },
+    {
+      "keys": [
+        "@git_command_log"
+      ],
+      "id": "git_history.a-3c2b8098cc-2"
+    },
+    {
+      "pause": 500,
+      "id": "git_history.a-2df379c034-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_history.a-4df2c52c18-1"
+    }
+  ]
+}

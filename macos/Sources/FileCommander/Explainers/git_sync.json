@@ -1,0 +1,153 @@
+{
+  "id": "git_sync",
+  "title": "Fetch, pull and push",
+  "order": 34,
+  "duration": 45,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Send your commits to the remote and bring others in; progress shows below, with Cancel.",
+  "covers": {
+    "anchors": [
+      "toolbar.git.push",
+      "toolbar.git.fetch",
+      "toolbar.git.pull",
+      "git.status"
+    ],
+    "commands": [
+      "git_fetch_options",
+      "git_pull_options",
+      "git_push_options",
+      "git_add_remote",
+      "git_clone",
+      "git_create",
+      "git_open",
+      "git_cancel"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_sync.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_sync.introduction",
+        "title": "Fetch, pull and push",
+        "narration": "Send your commits to the remote and bring others in; progress shows below, with Cancel.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_sync.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_sync.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "ahead": 1
+        }
+      },
+      "timeout": 20,
+      "id": "git_sync.a-6a0a8fb130-1"
+    },
+    {
+      "caption": "One commit the remote doesn't have",
+      "sub": "Push sends it; the toolbar counts what there is to send and to receive",
+      "id": "git_sync.a-2939b7f4aa-1",
+      "presentation": {
+        "id": "git_sync.one-commit-the-remote-doesn-t-have",
+        "title": "One commit the remote doesn't have",
+        "narration": "One commit the remote doesn't have. Push sends it; the toolbar counts what there is to send and to receive.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "toolbar.git.push",
+      "hold": 1600,
+      "id": "git_sync.a-e40aa50cf4-1"
+    },
+    {
+      "keys": [
+        "@git_push"
+      ],
+      "id": "git_sync.a-adc594379f-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "ahead": 0
+        }
+      },
+      "timeout": 30,
+      "id": "git_sync.a-d58f06291e-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_sync.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Fetch and pull",
+      "sub": "Fetch reads what is new on every remote; Pull brings it into the current branch",
+      "id": "git_sync.a-9a54dd9e56-1",
+      "presentation": {
+        "id": "git_sync.fetch-and-pull",
+        "title": "Fetch and pull",
+        "narration": "Fetch and pull. Fetch reads what is new on every remote; Pull brings it into the current branch.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_fetch"
+      ],
+      "id": "git_sync.a-f2e7975f43-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_sync.a-c25a6c3880-1"
+    },
+    {
+      "keys": [
+        "@git_pull"
+      ],
+      "id": "git_sync.a-9eac85454a-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_sync.a-c25a6c3880-2"
+    },
+    {
+      "wait": {
+        "git": {
+          "behind": 0
+        }
+      },
+      "timeout": 20,
+      "id": "git_sync.a-fd4a3ad9e9-1"
+    },
+    {
+      "highlight": "git.status",
+      "hold": 1400,
+      "id": "git_sync.a-6b5775cfcc-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_sync.a-4df2c52c18-1"
+    }
+  ]
+}

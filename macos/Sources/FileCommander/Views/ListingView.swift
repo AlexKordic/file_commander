@@ -149,7 +149,7 @@ struct ListingView: NSViewRepresentable {
       if focusRequest != app.focusRequest {
         focusRequest = app.focusRequest
         // While the editor is shown, it keeps the keyboard.
-        if engine.focusedSide == side, !app.editorShown, let window = table.window, window.firstResponder !== table {
+        if engine.focusedSide == side, !app.filesHidden, let window = table.window, window.firstResponder !== table {
           window.makeFirstResponder(table)
         }
       }

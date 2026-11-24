@@ -1,0 +1,252 @@
+{
+  "id": "git_rewrite",
+  "title": "Fixing up commits",
+  "order": 37,
+  "duration": 55,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_local_commits": true
+  },
+  "summary": "Squash a commit into its parent, edit messages, move, drop, revert, cherry-pick and reset.",
+  "covers": {
+    "anchors": [
+      "git.history"
+    ],
+    "commands": [
+      "git_edit_message",
+      "git_edit_contents",
+      "git_squash_selected",
+      "git_fixup_selected",
+      "git_drop",
+      "git_move_up",
+      "git_move_down",
+      "git_revert",
+      "git_cherry_pick",
+      "git_reset",
+      "git_undo",
+      "git_redo",
+      "git_recent_actions"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_rewrite.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_rewrite.introduction",
+        "title": "Fixing up commits",
+        "narration": "Squash a commit into its parent, edit messages, move, drop, revert, cherry-pick and reset.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_rewrite.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_rewrite.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "head_subject": "Say which month"
+        }
+      },
+      "timeout": 20,
+      "id": "git_rewrite.a-eefa31cd69-1"
+    },
+    {
+      "keys": [
+        "@git_go_head"
+      ],
+      "id": "git_rewrite.a-fbe727fdff-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "page": "commit"
+        }
+      },
+      "id": "git_rewrite.a-9d78adefa0-1"
+    },
+    {
+      "caption": "Squash into its parent",
+      "sub": "The two commits become one; the messages are joined for you to edit",
+      "id": "git_rewrite.a-19fbed8670-1",
+      "presentation": {
+        "id": "git_rewrite.squash-into-its-parent",
+        "title": "Squash into its parent",
+        "narration": "Squash into its parent. The two commits become one; the messages are joined for you to edit.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_squash_parent"
+      ],
+      "id": "git_rewrite.a-9969189671-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-squash-parent"
+      },
+      "timeout": 10,
+      "id": "git_rewrite.a-8a5dce6780-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_rewrite.a-c25a6c3880-1"
+    },
+    {
+      "click": "git.sheet.save",
+      "id": "git_rewrite.a-d48b63bc2a-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "head_subject": "Note the tide times"
+        }
+      },
+      "timeout": 20,
+      "id": "git_rewrite.a-f7a3222f61-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_rewrite.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Undo",
+      "sub": "Every action can be undone: the two commits are back",
+      "id": "git_rewrite.a-d0c63fbebc-1",
+      "presentation": {
+        "id": "git_rewrite.undo",
+        "title": "Undo",
+        "narration": "Undo. Every action can be undone: the two commits are back.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_undo"
+      ],
+      "id": "git_rewrite.a-cc895b1fa4-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "head_subject": "Say which month"
+        }
+      },
+      "timeout": 20,
+      "id": "git_rewrite.a-d660a8f1ea-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_rewrite.a-aec4a9cde4-2"
+    },
+    {
+      "caption": "Redo",
+      "sub": "And done again",
+      "id": "git_rewrite.a-0dc0f0ca84-1",
+      "presentation": {
+        "id": "git_rewrite.redo",
+        "title": "Redo",
+        "narration": "Redo. And done again.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_redo"
+      ],
+      "id": "git_rewrite.a-494dd4ba6f-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "head_subject": "Note the tide times"
+        }
+      },
+      "timeout": 20,
+      "id": "git_rewrite.a-f7a3222f61-2"
+    },
+    {
+      "pause": 900,
+      "id": "git_rewrite.a-aec4a9cde4-3"
+    },
+    {
+      "caption": "Recent Actions",
+      "sub": "What was done here, with Undo back to any point",
+      "id": "git_rewrite.a-e0a9f11dbc-1",
+      "presentation": {
+        "id": "git_rewrite.recent-actions",
+        "title": "Recent Actions",
+        "narration": "Recent Actions. What was done here, with Undo back to any point.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_recent_actions"
+      ],
+      "id": "git_rewrite.a-f5622d4f25-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.recent_actions"
+      },
+      "timeout": 10,
+      "id": "git_rewrite.a-27301d49f3-1"
+    },
+    {
+      "pause": 1800,
+      "id": "git_rewrite.a-85c632065e-1"
+    },
+    {
+      "keys": [
+        "@git_command_log"
+      ],
+      "id": "git_rewrite.a-3c2b8098cc-1"
+    },
+    {
+      "pause": 500,
+      "id": "git_rewrite.a-2df379c034-1"
+    },
+    {
+      "caption": "And more",
+      "sub": "The commit menu edits messages and contents, moves and drops commits, reverts, cherry-picks and resets",
+      "id": "git_rewrite.a-03d965c258-1",
+      "presentation": {
+        "id": "git_rewrite.and-more",
+        "title": "And more",
+        "narration": "And more. The commit menu edits messages and contents, moves and drops commits, reverts, cherry-picks and resets.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.history",
+      "hold": 1800,
+      "id": "git_rewrite.a-6812962ffd-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_rewrite.a-4df2c52c18-1"
+    }
+  ]
+}

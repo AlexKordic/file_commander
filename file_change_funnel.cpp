@@ -87,7 +87,7 @@ void DirEvents_callback(ConstFSEventStreamRef sr, void* callback_info, size_t nu
 
 class DirEvents : public FileChangeFunnel {
  public:
-  DirEvents(Filepath where, FileChangeFunnel::Callback cb) : _callback(std::move(cb)) {
+  DirEvents(Filepath where, FileChangeFunnel::Callback cb, bool recursive = false) : _callback(std::move(cb)), _recursive(recursive) {
     _root = boost::filesystem::canonical(where);
 
     FSEventStreamCreateFlags flags = kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot;
@@ -131,6 +131,10 @@ class DirEvents : public FileChangeFunnel {
         filtered_events->emplace_back(_root.c_str(), DirItemUpdated::Event::Rescan);
         continue;
       }
+      if (_recursive) {
+        filtered_events->emplace_back(event_paths[event_index], What(event_flags[event_index]));
+        continue;
+      }
       std::string parent_dir = signaled_path.parent_path().native();
       FileId      parent_dir_id;
       if (!FileId::from_filename(parent_dir_id, parent_dir.c_str())) { continue; }
@@ -162,6 +166,7 @@ class DirEvents : public FileChangeFunnel {
   std::vector<std::string>              _paths_to_watch;
   std::unique_ptr<FSEventStreamContext> _context;
   FSEventStreamRef                      _stream = nullptr;
+  bool                                  _recursive = false;
 
   dispatch_queue_t _dispatch_queue = nullptr;
   std::mutex   _m;
@@ -177,6 +182,12 @@ std::unique_ptr<FileChangeFunnel> FileChangeFunnel::create(Filepath root, Callba
   if (is_remote(root))
     return std::make_unique<RemoteDirEvents>(root, std::move(cb));
   return std::make_unique<DirEvents>(root, std::move(cb));
+}
+
+std::unique_ptr<FileChangeFunnel> FileChangeFunnel::create_recursive(Filepath root, Callback cb) {
+  if (is_remote(root))
+    return std::make_unique<RemoteDirEvents>(root, std::move(cb));
+  return std::make_unique<DirEvents>(root, std::move(cb), true);
 }
 
 #elif defined(__linux__)
@@ -287,6 +298,11 @@ std::unique_ptr<FileChangeFunnel> FileChangeFunnel::create(Filepath root, Callba
   return std::make_unique<LinuxDirEvents>(root, std::move(cb));
 }
 
+// inotify watches one folder; a whole tree is polled instead (a rescan every three seconds).
+std::unique_ptr<FileChangeFunnel> FileChangeFunnel::create_recursive(Filepath root, Callback cb) {
+  return std::make_unique<RemoteDirEvents>(root, std::move(cb));
+}
+
 #else
 
 class NoopDirEvents : public FileChangeFunnel {
@@ -299,6 +315,10 @@ std::unique_ptr<FileChangeFunnel> FileChangeFunnel::create(Filepath root, Callba
   if (is_remote(root))
     return std::make_unique<RemoteDirEvents>(root, std::move(cb));
   return std::make_unique<NoopDirEvents>(root, std::move(cb));
+}
+
+std::unique_ptr<FileChangeFunnel> FileChangeFunnel::create_recursive(Filepath root, Callback cb) {
+  return std::make_unique<RemoteDirEvents>(root, std::move(cb));
 }
 
 #endif

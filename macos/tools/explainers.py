@@ -651,6 +651,207 @@ E['crash_recovery'] = dict(
            {'uncaption': True}])
 
 
+E['git_view'] = dict(
+    title='Three faces of one window', order=29, duration=45, chapter='git', needs={'git': True},
+    summary='Files, the editor and Git share one window; Git shows the repository of the focused folder.',
+    covers={'anchors': ['toolbar.mode', 'git.tabs', 'git.history'], 'commands': ['show_git']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           cap('Three faces of one window', 'Files, the editor and Git: the switch in the toolbar shows one at a time'),
+           hl('toolbar.mode', hold=1600),
+           cap('The repository you are in', 'Show Git opens the repository of the focused folder'),
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'branch': 'main'}}, timeout=20),
+           hl('git.history', hold=2000),
+           cap('One tab per repository', 'Repositories stay open in tabs, as folders do in a pane'),
+           hl('git.tabs', hold=1800),
+           cap('And back again', 'The same key returns to the files, exactly as you left them'),
+           keys('@show_git'), wait({'git': {'mode': False}}, timeout=5), wait({'path': {'side': 'left', 'ends_with': 'field-guide'}}),
+           {'pause': 900},
+           cap('Or click', 'The switch goes to any of the three'),
+           {'click': 'toolbar.mode.git'}, wait({'git': {'mode': True, 'repo': 'field-guide'}}, timeout=10), {'pause': 1200},
+           {'click': 'toolbar.mode.files'}, wait({'git': {'mode': False}}, timeout=5), {'uncaption': True}])
+
+
+E['git_history'] = dict(
+    title='Reading history', order=30, duration=60, chapter='git', needs={'git': True},
+    summary='The history with its graph, a commit page with its files and diffs, and moving around by keyboard.',
+    covers={'anchors': ['git.history', 'git.refs', 'git.commit.header', 'git.status.log'],
+            'commands': ['git_back', 'git_forward', 'git_go_head', 'git_go_working_tree', 'git_go_parent', 'git_go_child', 'git_go_second_parent',
+                         'git_go_reference', 'git_go_commit', 'git_focus_references', 'git_focus_history', 'git_focus_detail',
+                         'git_filter_references', 'git_unfold_all', 'git_fold_all', 'git_toggle_whitespace', 'git_more_context',
+                         'git_less_context', 'git_whole_file', 'git_current_branch_only', 'git_first_parents_only', 'git_show_all_refs',
+                         'git_command_log', 'git_copy_hash']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide'}}, timeout=20),
+           cap('Every commit, with its graph', 'Branches are lanes; labels name the branches and tags on a commit'),
+           hl('git.history', hold=2000),
+           cap('Branches, remotes and tags', 'Click one to go to its commit'),
+           hl('git.refs', hold=1500), {'click': 'git.ref[name=feature/maps]'}, wait({'git': {'page': 'commit'}}, timeout=10),
+           cap('A commit, file by file', 'Its message and author, then its files with their diffs'),
+           wait({'anchor': 'git.commit.header'}, timeout=10), hl('git.commit.header', hold=1800),
+           cap('Move along the graph', 'Go to the parent, and back again'),
+           keys('@git_go_parent'), {'pause': 900}, keys('@git_back'), {'pause': 900}, keys('@git_forward'), {'pause': 700},
+           cap('The checked-out commit and the working tree', 'Go to HEAD; Go to Working Tree shows what is not committed yet'),
+           keys('@git_go_head'), wait({'git': {'page': 'commit'}}), {'pause': 900},
+           keys('@git_go_working_tree'), wait({'git': {'selected': 'changes'}}), {'pause': 900},
+           cap('What File Commander ran', 'Every git command, with its output, in the command log'),
+           keys('@git_command_log'), wait({'anchor': 'git.log'}, timeout=5), {'pause': 1500}, keys('@git_command_log'),
+           {'pause': 500}, {'uncaption': True}])
+
+E['git_commit'] = dict(
+    title='Staging and committing', order=31, duration=60, chapter='git', needs={'git': True, 'git_changes': True},
+    summary='The Changes page: unfold a file to read its diff, stage it, write the message and commit.',
+    covers={'anchors': ['git.changes', 'git.composer', 'git.commit.button'],
+            'commands': ['git_stage_toggle', 'git_discard', 'git_amend', 'git_commit_no_hooks', 'git_amend_no_hooks', 'git_stage_changed',
+                         'git_earlier_messages', 'git_wrap_paragraph']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'changed': 2, 'untracked': 1}}, timeout=20),
+           keys('@git_go_working_tree'), wait({'git': {'selected': 'changes'}}),
+           cap('What is not committed yet', 'The message box, then the working directory, untracked and staged files'),
+           hl('git.changes', hold=1800),
+           cap('Unfold a file to read its diff', 'Its changes appear right under its row'),
+           {'click': 'git.file[path=guide/harbour.md]'}, wait({'git': {'unfolded': 'guide/harbour.md'}}), {'pause': 1500},
+           cap('Stage what belongs in the commit', 'Stage moves the file to Staged Files'),
+           {'click': 'git.file.stage[path=guide/harbour.md]'}, wait({'git': {'staged': 1, 'changed': 1}}, timeout=10), {'pause': 900},
+           cap('Write the message', 'The first line is the subject; guides show where to keep it short'),
+           keys('@git_focus_message'), wait({'text_focus': True}, timeout=5), {'type': 'Add the lunch stop at the market'}, {'pause': 600},
+           cap('Commit', 'The button commits the staged file; Amend and the forms without hooks are under its arrow'),
+           hl('git.commit.button', hold=1400), keys('@git_commit'),
+           wait({'git': {'staged': 0, 'changed': 1, 'head_subject': 'Add the lunch stop at the market'}}, timeout=20), {'pause': 900},
+           cap('Everything at once', 'Stage Everything, and Unstage Everything again'),
+           keys('@git_stage_all'), wait({'git': {'staged': 2, 'changed': 0, 'untracked': 0}}, timeout=10), {'pause': 700},
+           keys('@git_unstage_all'), wait({'git': {'staged': 0}}, timeout=10), {'pause': 700}, {'uncaption': True}])
+
+
+E['git_branches'] = dict(
+    title='Branches', order=32, duration=60, chapter='git', needs={'git': True},
+    summary='Create a branch, check out another, and merge one into the current branch; every sheet shows its git command.',
+    covers={'anchors': ['toolbar.git.branch', 'git.sheet.command'],
+            'commands': ['git_rename_branch', 'git_delete_branch', 'git_set_upstream', 'git_unset_upstream', 'git_new_tag']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'branch': 'main'}}, timeout=20),
+           cap('A new branch', 'It starts at the selected commit, or at HEAD; the sheet shows the git command it will run'),
+           keys('@git_new_branch'), wait({'sheet': 'git-new-branch'}), wait({'text_focus': True}, timeout=5),
+           {'type': 'photos'}, hl('git.sheet.command', hold=1600), {'click': 'git.sheet.ok'},
+           wait({'git': {'branch': 'photos'}}, timeout=15), {'pause': 900},
+           cap('Check out another branch', 'Pick it by name; the branch button in the toolbar does the same'),
+           hl('toolbar.git.branch', hold=1200),
+           keys('@git_checkout'), wait({'sheet': 'git-pick-checkout'}), wait({'text_focus': True}, timeout=5), {'type': 'main'},
+           keys('Enter'), wait({'git': {'branch': 'main'}}, timeout=15), {'pause': 900},
+           cap('Merge a branch into the current one', 'Fast-forward when possible, or always a merge commit; the sheet says which'),
+           keys('@git_merge'), wait({'sheet': 'git-pick-merge'}), wait({'text_focus': True}, timeout=5), {'type': 'feature/maps'},
+           keys('Enter'), wait({'sheet': 'git-merge'}, timeout=5), {'pause': 1200}, {'click': 'git.sheet.ok'},
+           wait({'git': {'head_subject': 'Merge feature/maps into main'}}, timeout=20), {'pause': 1200}, {'uncaption': True}])
+
+E['git_sync'] = dict(
+    title='Fetch, pull and push', order=33, duration=45, chapter='git', needs={'git': True},
+    summary='Send your commits to the remote and bring others in; progress shows below, with Cancel.',
+    covers={'anchors': ['toolbar.git.push', 'toolbar.git.fetch', 'toolbar.git.pull', 'git.status'],
+            'commands': ['git_fetch_options', 'git_pull_options', 'git_push_options', 'git_add_remote', 'git_clone', 'git_create', 'git_open',
+                         'git_cancel']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'ahead': 1}}, timeout=20),
+           cap('One commit the remote doesn\'t have', 'Push sends it; the toolbar counts what there is to send and to receive'),
+           hl('toolbar.git.push', hold=1600), keys('@git_push'), wait({'git': {'ahead': 0}}, timeout=30), {'pause': 900},
+           cap('Fetch and pull', 'Fetch reads what is new on every remote; Pull brings it into the current branch'),
+           keys('@git_fetch'), {'pause': 1500}, keys('@git_pull'), {'pause': 1500}, wait({'git': {'behind': 0}}, timeout=20),
+           hl('git.status', hold=1400), {'uncaption': True}])
+
+
+E['git_stash'] = dict(
+    title='Putting work aside', order=34, duration=35, chapter='git', needs={'git': True, 'git_changes': True},
+    summary='Stash uncommitted changes to get a clean working tree, and pop them back when you return.',
+    covers={'anchors': ['git.refs'], 'commands': ['git_stash_options', 'git_clear_stashes']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'changed': 2, 'untracked': 1}}, timeout=20),
+           cap('Put the work aside', 'Stash takes every change, untracked files too, and leaves the working tree clean'),
+           keys('@git_stash'), wait({'git': {'clean': True, 'stash_count': 1}}, timeout=15), {'pause': 900},
+           cap('It waits in the References panel', 'Select it to see its changes; its menu applies, pops or drops it'),
+           hl('git.refs', hold=1600),
+           cap('And back again', 'Pop applies the newest stash and removes it'),
+           keys('@git_pop_stash'), wait({'git': {'changed': 2, 'untracked': 1, 'stash_count': 0}}, timeout=15), {'pause': 900},
+           {'uncaption': True}])
+
+
+E['git_conflict'] = dict(
+    title='Resolving a conflict', order=35, duration=50, chapter='git', needs={'git': True, 'git_conflict': True},
+    summary='A merge stopped on a conflict: take one side in the merge editor, save, and commit the merge.',
+    covers={'anchors': ['git.banner.operation', 'git.merge'], 'commands': ['git_skip', 'git_abort']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'operation': 'merge', 'conflicts': 1}}, timeout=20),
+           keys('@git_go_working_tree'), wait({'git': {'selected': 'changes'}}),
+           cap('A merge stopped', 'Both branches changed the same line; the banner says what is going on'),
+           hl('git.banner.operation', hold=1800),
+           cap('The merge editor', 'Each conflict with both sides; take one, both, or write the result'),
+           {'click': 'git.file.resolve[path=guide/cliffs.md]'}, wait({'anchor': 'git.merge'}, timeout=10), {'pause': 1200},
+           {'click': 'git.merge.take_theirs[1]'}, {'pause': 900},
+           cap('Save and stage', 'The file is written and marked resolved'),
+           {'click': 'git.merge.save'}, wait({'git': {'conflicts': 0}}, timeout=15), {'pause': 900},
+           cap('Commit the merge', 'The message git prepared is in the box; the button finishes the merge'),
+           keys('@git_continue'), wait({'git': {'operation': '', 'head_subject': "Merge branch 'feature/fort'"}}, timeout=20),
+           {'pause': 900}, {'uncaption': True}])
+
+E['git_rewrite'] = dict(
+    title='Fixing up commits', order=36, duration=55, chapter='git', needs={'git': True, 'git_local_commits': True},
+    summary='Squash a commit into its parent, edit messages, move, drop, revert, cherry-pick and reset.',
+    covers={'anchors': ['git.history'],
+            'commands': ['git_edit_message', 'git_edit_contents', 'git_squash_selected', 'git_fixup_selected', 'git_drop', 'git_move_up',
+                         'git_move_down', 'git_revert', 'git_cherry_pick', 'git_reset', 'git_undo', 'git_redo', 'git_recent_actions']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'head_subject': 'Say which month'}}, timeout=20),
+           keys('@git_go_head'), wait({'git': {'page': 'commit'}}),
+           cap('Squash into its parent', 'The two commits become one; the messages are joined for you to edit'),
+           keys('@git_squash_parent'), wait({'sheet': 'git-squash-parent'}, timeout=10), {'pause': 1500}, {'click': 'git.sheet.save'},
+           wait({'git': {'head_subject': 'Note the tide times'}}, timeout=20), {'pause': 900},
+           cap('Undo', 'Every action can be undone: the two commits are back'),
+           keys('@git_undo'), wait({'git': {'head_subject': 'Say which month'}}, timeout=20), {'pause': 900},
+           cap('Redo', 'And done again'),
+           keys('@git_redo'), wait({'git': {'head_subject': 'Note the tide times'}}, timeout=20), {'pause': 900},
+           cap('Recent Actions', 'What was done here, with Undo back to any point'),
+           keys('@git_recent_actions'), wait({'anchor': 'git.recent_actions'}, timeout=10), {'pause': 1800},
+           keys('@git_command_log'), {'pause': 500},
+           cap('And more', 'The commit menu edits messages and contents, moves and drops commits, reverts, cherry-picks and resets'),
+           hl('git.history', hold=1800), {'uncaption': True}])
+
+
+E['git_planner'] = dict(
+    title='Planning a rebase', order=37, duration=35, chapter='git', needs={'git': True, 'git_local_commits': True},
+    summary='Rebase onto another branch, or plan one: reorder, reword, edit, squash, fix up, drop and pause, then Start.',
+    covers={'anchors': ['git.planner'], 'commands': ['git_rebase_interactive', 'git_rebase']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'head_subject': 'Say which month'}}, timeout=20),
+           keys('@git_go_head'), wait({'git': {'page': 'commit'}}),
+           cap('The rebase planner', 'The commits not pushed yet, oldest at the top; each row says what becomes of it'),
+           keys('@git_rebase_interactive'), wait({'sheet': 'git-planner'}, timeout=10), wait({'anchor': 'git.planner'}, timeout=15),
+           {'pause': 1500},
+           cap('Squash', 'The newer commit joins the older one; their messages are joined for editing'),
+           {'click': 'git.planner.squash[2]'}, {'pause': 1500},
+           {'click': 'git.sheet.ok'}, wait({'git': {'head_subject': 'Note the tide times'}}, timeout=20), {'pause': 900},
+           cap('Rebase onto a branch', 'Branch › Rebase… previews what is replayed and what is skipped, and can open the planner on the same range'),
+           {'pause': 2000}, {'uncaption': True}])
+
+
+E['git_search'] = dict(
+    title='Searching history', order=38, duration=45, chapter='git', needs={'git': True},
+    summary='Narrow the History list with words and fields: author:, path:, file:, text:, after: and more; Esc brings the graph back.',
+    covers={'anchors': ['git.search'], 'commands': ['git_search', 'git_save_query']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide'}}, timeout=20),
+           cap('Search', 'A word finds the commits whose message has it'),
+           keys('@git_search'), wait({'text_focus': True}), {'type': 'harbour'}, wait({'git': {'search_count': 1}}, timeout=15),
+           hl('git.history', hold=1500),
+           cap('File history', 'file: lists the commits that changed a file, through renames, each page showing just that file'),
+           keys('Escape'), wait({'git': {'search_active': False}}), {'type': 'file:guide/harbour.md'}, wait({'git': {'search_count': 2}}, timeout=15),
+           {'pause': 1500},
+           cap('Added or removed text', 'text: finds the commit that brought a word in or took it out'),
+           keys('Escape'), wait({'git': {'search_active': False}}), {'type': 'text:steep'}, wait({'git': {'search_count': 1}}, timeout=15),
+           {'pause': 1500},
+           cap('Combined', 'Terms side by side must all hold; or, not and parentheses combine them'),
+           keys('Escape'), wait({'git': {'search_active': False}}), {'type': 'path:guide/ -author:nobody after:2026-10-03'},
+           wait({'git': {'search_count': 3}}, timeout=15), {'pause': 1500},
+           cap('Back to the graph', 'Esc clears the search; the selected commit stays selected'),
+           keys('Escape'), wait({'git': {'search_active': False}}), {'pause': 900}, {'uncaption': True}])
+
+
 def main():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))

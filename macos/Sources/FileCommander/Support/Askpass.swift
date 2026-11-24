@@ -5,7 +5,7 @@ import SwiftUI
 
 /// A question ssh asks: a password or passphrase, a host key to trust, or a notice. Encrypted archives ask for their passwords the same way, with their own title.
 struct AskpassPrompt: Identifiable, Sendable {
-  enum Kind: Sendable { case secret, confirm, notice }
+  enum Kind: Sendable { case secret, confirm, notice, text }
   let id: Int
   let text: String
   let kind: Kind
@@ -83,8 +83,10 @@ final class AskpassServer {
           let json = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String] else { return }
     let text = json["prompt"] ?? ""
     let hint = json["kind"] ?? ""
+    // Git asks for a user name in plain text (spec 19.1); passwords, tokens and passphrases are hidden.
     let kind: AskpassPrompt.Kind = hint == "none" ? .notice
-      : hint == "confirm" || text.contains("(yes/no") || text.lowercased().contains("continue connecting") ? .confirm : .secret
+      : hint == "confirm" || text.contains("(yes/no") || text.lowercased().contains("continue connecting") ? .confirm
+      : text.hasPrefix("Username for ") ? .text : .secret
     let semaphore = DispatchSemaphore(value: 0)
     let reply = ReplyBox()
     DispatchQueue.main.async {
@@ -118,8 +120,9 @@ final class AskpassServer {
       let alert = NSAlert()
       alert.messageText = !title.isEmpty ? title : kind == .confirm ? "Trust this host?" : "SSH asks"
       alert.informativeText = text
-      let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
-      if kind == .secret { alert.accessoryView = field }
+      let frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+      let field: NSTextField = kind == .text ? NSTextField(frame: frame) : NSSecureTextField(frame: frame)
+      if kind == .secret || kind == .text { alert.accessoryView = field }
       alert.addButton(withTitle: kind == .confirm ? "Trust and Connect" : "OK")
       alert.addButton(withTitle: "Cancel")
       if let window {
@@ -153,6 +156,10 @@ struct AskpassSheet: View {
         SecureField(prompt.field, text: $secret).textFieldStyle(.roundedBorder).onSubmit(ok)
           .focused($secretFocused)
           .explainerAnchor("sheet.askpass.secret")
+      } else if prompt.kind == .text {
+        TextField("User name", text: $secret).textFieldStyle(.roundedBorder).onSubmit(ok)
+          .focused($secretFocused)
+          .explainerAnchor("sheet.askpass.text")
       } else {
         Label("Check the fingerprint with the server's administrator before you trust it.", systemImage: "checkmark.shield")
           .foregroundStyle(.secondary)
@@ -161,7 +168,7 @@ struct AskpassSheet: View {
       Button("Cancel") { app.askpass.answer(prompt.id, nil); app.sheet = nil }.keyboardShortcut(.cancelAction)
       Button(prompt.kind == .confirm ? "Trust and Connect" : "OK", action: ok).keyboardShortcut(.defaultAction)
     }
-    .onAppear { if prompt.kind == .secret { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { secretFocused = true } } }
+    .onAppear { if prompt.kind == .secret || prompt.kind == .text { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { secretFocused = true } } }
   }
 
   private func ok() {

@@ -1,0 +1,146 @@
+{
+  "id": "git_stash",
+  "title": "Putting work aside",
+  "order": 35,
+  "duration": 35,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_changes": true
+  },
+  "summary": "Stash uncommitted changes to get a clean working tree, and pop them back when you return.",
+  "covers": {
+    "anchors": [
+      "git.refs"
+    ],
+    "commands": [
+      "git_stash_options",
+      "git_clear_stashes"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_stash.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_stash.introduction",
+        "title": "Putting work aside",
+        "narration": "Stash uncommitted changes to get a clean working tree, and pop them back when you return.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_stash.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_stash.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "changed": 2,
+          "untracked": 1
+        }
+      },
+      "timeout": 20,
+      "id": "git_stash.a-72c419ca8a-1"
+    },
+    {
+      "caption": "Put the work aside",
+      "sub": "Stash takes every change, untracked files too, and leaves the working tree clean",
+      "id": "git_stash.a-71fd29c41c-1",
+      "presentation": {
+        "id": "git_stash.put-the-work-aside",
+        "title": "Put the work aside",
+        "narration": "Put the work aside. Stash takes every change, untracked files too, and leaves the working tree clean.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_stash"
+      ],
+      "id": "git_stash.a-ba1750d34f-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "clean": true,
+          "stash_count": 1
+        }
+      },
+      "timeout": 15,
+      "id": "git_stash.a-fb193fa185-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_stash.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "It waits in the References panel",
+      "sub": "Select it to see its changes; its menu applies, pops or drops it",
+      "id": "git_stash.a-b57745219f-1",
+      "presentation": {
+        "id": "git_stash.it-waits-in-the-references-panel",
+        "title": "It waits in the References panel",
+        "narration": "It waits in the References panel. Select it to see its changes; its menu applies, pops or drops it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.refs",
+      "hold": 1600,
+      "id": "git_stash.a-5af18865d8-1"
+    },
+    {
+      "caption": "And back again",
+      "sub": "Pop applies the newest stash and removes it",
+      "id": "git_stash.a-033b330de7-1",
+      "presentation": {
+        "id": "git_stash.and-back-again",
+        "title": "And back again",
+        "narration": "And back again. Pop applies the newest stash and removes it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_pop_stash"
+      ],
+      "id": "git_stash.a-02919a6a44-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "changed": 2,
+          "untracked": 1,
+          "stash_count": 0
+        }
+      },
+      "timeout": 15,
+      "id": "git_stash.a-ebbaa3cd0b-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_stash.a-aec4a9cde4-2"
+    },
+    {
+      "uncaption": true,
+      "id": "git_stash.a-4df2c52c18-1"
+    }
+  ]
+}

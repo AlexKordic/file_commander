@@ -43,6 +43,8 @@ let package = Package(
       swiftSettings: [.interoperabilityMode(.Cxx)]),
     .executableTarget(name: "fc-relaunch"),
     .executableTarget(name: "fc-askpass"),
+    // GIT_EDITOR and GIT_SEQUENCE_EDITOR for the Git view's history edits.
+    .executableTarget(name: "fc-git-editor"),
     // Explicit development resource profile; not included in the app bundle.
     .executableTarget(name: "fc-compose-profile", dependencies: ["FreshKit"]),
     .testTarget(name: "FCKitTests", dependencies: ["FCKit"], swiftSettings: [.interoperabilityMode(.Cxx)]),
