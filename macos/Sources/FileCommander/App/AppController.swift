@@ -19,6 +19,7 @@ enum SheetKind: Identifiable {
   case askpass(AskpassPrompt)
   case welcome
   case confirmCrash(String)
+  case openFiles(OpenPlan)
   case git(GitSheet)
 
   var id: String {
@@ -36,6 +37,7 @@ enum SheetKind: Identifiable {
     case .askpass(let p): return "askpass-\(p.id)"
     case .welcome: return "welcome"
     case .confirmCrash: return "crash"
+    case .openFiles: return "open-files"
     case .git(let sheet): return sheet.id
     }
   }
@@ -389,6 +391,7 @@ final class AppController {
     case "Delete": sheet = .delete(request)
     case "Mkdir": sheet = .mkdir(request)
     case "NewFile": sheet = .newFile(request)
+    case "OpenDefault": openInApps(request)
     case "Rename": sheet = .rename(request)
     case "Extract": sheet = .extract(request)
     case "Find":
@@ -623,5 +626,5 @@ final class AppController {
 }
 
 enum SettingsTab: String, Hashable {
-  case general, keys, appearance, transfers, editor, git, tutorial
+  case general, keys, appearance, transfers, editor, apps, git, tutorial
 }

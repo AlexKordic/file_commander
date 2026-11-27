@@ -20,6 +20,7 @@ struct SheetHost: View {
     case .askpass(let prompt): AskpassSheet(prompt: prompt)
     case .welcome: WelcomeSheet()
     case .confirmCrash(let text): ConfirmCrashSheet(text: text)
+    case .openFiles(let plan): OpenFilesSheet(plan: plan)
     case .git(let sheet): GitSheetView(sheet: sheet)
     }
   }

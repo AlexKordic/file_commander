@@ -87,6 +87,9 @@ class AppModel {
   EditorManager& editor() { return _editor; }
   std::string    open_in_editor();
   std::string    open_file_in_editor(const Filepath& path, int side);
+  std::string    open_files_in_editor(const std::vector<Filepath>& paths);
+  // The selected files (folders left out) go to the front end as an "OpenDefault" request, which opens them in their apps.
+  void           open_default();
   std::string    switch_to_editor();
   void           notice(std::string text) { _notices.push_back(std::move(text)); }
 

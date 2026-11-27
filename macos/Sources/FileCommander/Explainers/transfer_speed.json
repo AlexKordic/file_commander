@@ -1,7 +1,7 @@
 {
   "id": "transfer_speed",
   "title": "Transfer speed",
-  "order": 14,
+  "order": 15,
   "duration": 40,
   "chapter": "jobs",
   "needs": {

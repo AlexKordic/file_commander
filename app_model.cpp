@@ -26,7 +26,7 @@ const std::vector<AppCommand> kCommands = {
   {"names_to_clipboard", "Copy Names", "Edit", "panel", "", "Ctrl+N", "Cmd+C", "Copies the selected names to the clipboard, in display order."},
   {"paths_to_clipboard", "Copy Paths", "Edit", "panel", "", "Ctrl+P", "Opt+Cmd+C", "Copies the selected full paths to the clipboard, in display order."},
   {"find", "Find…", "Edit", "panel", "Find", "F3", "Cmd+F", "Finds files by name below a folder."},
-  {"enter_dir", "Open", "Go", "panel", "", "Enter", "Cmd+Down", "Opens the folder or archive under the cursor; offers to extract a compressed file."},
+  {"enter_dir", "Open", "Go", "panel", "", "Enter", "Cmd+Down", "Opens the folder or archive under the cursor, or the selected files in their apps; offers to extract a compressed file."},
   {"open_as_archive", "Open as Archive", "Go", "panel", "", "Ctrl+PageDown", "Opt+Cmd+Down", "Browses the file under the cursor as an archive, whatever its name."},
   {"leave_dir", "Enclosing Folder", "Go", "panel", "", "?", "Cmd+Up", "Goes to the parent folder."},
   {"switch_panel", "Switch Pane", "Go", "global", "", "Tab", "Tab", "Moves the focus to the other pane."},
@@ -41,6 +41,7 @@ const std::vector<AppCommand> kCommands = {
   {"rename", "Rename…", "File", "panel", "Rename", "F2", "Enter", "Renames the selected items."},
   {"delete", "Delete Immediately…", "File", "panel", "Delete", "F8", "Opt+Cmd+Backspace", "Deletes the selection permanently. There is no trash."},
   {"open_in_editor", "Open in Editor", "File", "global", "", "F4", "Cmd+O", "Opens the selected files, or the folder, in the editor."},
+  {"open_default", "Open in App", "File", "panel", "", "", "", "Opens the selected files in their default apps, as Settings › Apps allows; folders are skipped."},
   {"tab_new", "New Tab", "File", "global", "", "Ctrl+T", "Cmd+T", "Opens a new tab in the focused pane."},
   {"tab_close", "Close Tab", "File", "global", "", "Ctrl+W", "Cmd+W", "Closes the focused pane's tab."},
   {"connect_ssh", "Connect to Server…", "File", "global", "ConnectSSH", "", "Cmd+K", "Opens an SSH location in a new tab."},
@@ -280,9 +281,16 @@ void AppModel::register_commands() {
   add("select_all", [focused] { focused().select_all(); }, always);
   add("enter_dir", [this, focused] {
     auto& pane = focused();
-    if (auto* item = pane.cursor_item())
-      if (pane.enter(int(item - pane.dir().items.data())) == PaneModel::EnterResult::OfferExtraction) offer_extraction(_focused, item->path_ref());
+    if (auto* item = pane.cursor_item()) {
+      const bool file   = !item->is_dir();
+      const auto path   = item->path_ref();
+      const auto result = pane.enter(int(item - pane.dir().items.data()));
+      if (result == PaneModel::EnterResult::OfferExtraction) offer_extraction(_focused, path);
+      // An ordinary file: the selection (or this file) goes to its apps.
+      else if (result == PaneModel::EnterResult::NotHandled && file) open_default();
+    }
   }, has_items);
+  add("open_default", [this] { open_default(); }, has_items);
   add("open_as_archive", [focused] {
     auto& pane = focused();
     if (auto* item = pane.cursor_item()) pane.browse_archive(int(item - pane.dir().items.data()));
@@ -564,6 +572,40 @@ std::string AppModel::open_in_editor() {
   if (!files.empty()) _editor.open_files_in_last_session(files, error);
   else _editor.open_directory(pane.focused_dir(), error);
   return error;
+}
+
+std::string AppModel::open_files_in_editor(const std::vector<Filepath>& paths) {
+  for (const auto& path : paths)
+    if (auto error = archive_mutation_error(path); !error.empty()) return error;
+  if (paths.empty()) return "No files to open in the editor";
+  std::string error;
+  _editor.open_files_in_last_session(paths, error);
+  return error;
+}
+
+void AppModel::open_default() {
+  auto& pane = this->pane(_focused);
+  // Another app needs a file on this Mac; the pane's tab must be local and outside archives.
+  if (is_remote(pane.dir().path) || pane.in_archive_view()) {
+    file_operations().report_error("Copy files to a local tab to open them in their apps");
+    return;
+  }
+  auto          args = pane.command_args();
+  DialogRequest request;
+  request.name    = "OpenDefault";
+  request.side    = _focused;
+  request.focused = args->focused;
+  request.origin  = pane.dir().path;
+  request.target  = this->pane(1 - _focused).dir().path;
+  for (const auto& path : args->selected) {
+    boost::system::error_code ec;
+    if (!boost::filesystem::is_directory(path, ec)) request.selected.push_back(path);
+  }
+  if (request.selected.empty()) {
+    notice("No files to open");
+    return;
+  }
+  _dialogs.push_back(std::move(request));
 }
 
 std::string AppModel::switch_to_editor() {

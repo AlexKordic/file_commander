@@ -1,7 +1,7 @@
 {
   "id": "git_commit",
   "title": "Staging and committing",
-  "order": 33,
+  "order": 34,
   "duration": 60,
   "chapter": "git",
   "needs": {

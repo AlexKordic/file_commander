@@ -334,6 +334,8 @@ public final class Engine {
 
   public func openInEditor() -> String? { message(fce.open_in_editor()) }
   public func openFileInEditor(_ path: String, side: Int) -> String? { message(fce.open_file_in_editor(std.string(path), Int32(side))) }
+  /// Several files at once, in one editor session (Settings › Apps sends their types to the editor).
+  public func openFilesInEditor(_ paths: [String]) -> String? { message(fce.open_files_in_editor(Engine.cxx(paths))) }
   /// The files handed to the editor, the most recent last.
   public var editorOpenedFiles: [String] { Engine.strings(fce.editor_opened_files()) }
   public func switchToEditor() -> String? { message(fce.switch_to_editor()) }

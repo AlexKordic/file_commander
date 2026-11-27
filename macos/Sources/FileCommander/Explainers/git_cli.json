@@ -1,7 +1,7 @@
 {
   "id": "git_cli",
   "title": "Git from a terminal",
-  "order": 46,
+  "order": 47,
   "duration": 40,
   "chapter": "git",
   "needs": {

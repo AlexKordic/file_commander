@@ -1,7 +1,7 @@
 {
   "id": "git_search",
   "title": "Searching history",
-  "order": 40,
+  "order": 41,
   "duration": 45,
   "chapter": "git",
   "needs": {

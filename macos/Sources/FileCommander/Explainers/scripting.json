@@ -1,7 +1,7 @@
 {
   "id": "scripting",
   "title": "Lua scripts",
-  "order": 28,
+  "order": 29,
   "duration": 40,
   "chapter": "yours",
   "needs": {

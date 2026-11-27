@@ -122,6 +122,7 @@
       "rate",
       "engine",
       "editor",
+      "open_files",
       "large"
     ],
     "git": [

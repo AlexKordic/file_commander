@@ -1,7 +1,7 @@
 {
   "id": "bookmarks",
   "title": "Bookmarks",
-  "order": 16,
+  "order": 17,
   "duration": 35,
   "chapter": "places",
   "summary": "Bookmark folders, servers and archives, and open them from the sidebar.",

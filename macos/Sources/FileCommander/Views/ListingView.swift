@@ -312,9 +312,10 @@ struct ListingView: NSViewRepresentable {
       guard let table, table.clickedRow >= 0 else { return }
       let index = table.clickedRow
       engine.setCursor(side, row: index)
+      // Folders and archives open in the pane; a file goes to its app, as with Enter.
       if !engine.openRow(side, row: index) {
         app.focusPane(side)
-        app.run("open_in_editor")
+        app.run("open_default")
       }
     }
 

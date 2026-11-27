@@ -1,7 +1,7 @@
 {
   "id": "editor_new_file",
   "title": "A new file",
-  "order": 19,
+  "order": 20,
   "duration": 35,
   "chapter": "editor",
   "needs": {

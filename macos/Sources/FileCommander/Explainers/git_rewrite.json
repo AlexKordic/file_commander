@@ -1,7 +1,7 @@
 {
   "id": "git_rewrite",
   "title": "Fixing up commits",
-  "order": 38,
+  "order": 39,
   "duration": 55,
   "chapter": "git",
   "needs": {

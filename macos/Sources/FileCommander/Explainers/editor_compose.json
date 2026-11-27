@@ -1,7 +1,7 @@
 {
   "id": "editor_compose",
   "title": "Markdown Compose",
-  "order": 25,
+  "order": 26,
   "duration": 65,
   "chapter": "editor",
   "needs": {

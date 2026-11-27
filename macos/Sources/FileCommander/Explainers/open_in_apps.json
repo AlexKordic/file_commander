@@ -1,0 +1,303 @@
+{
+  "id": "open_in_apps",
+  "title": "Open files in their apps",
+  "order": 13,
+  "duration": 50,
+  "chapter": "files",
+  "needs": {
+    "editor": true
+  },
+  "summary": "Enter on a file opens it, or the selected files, in its default app when Settings › Apps has that app on; a file type can go to the editor instead.",
+  "covers": {
+    "commands": [
+      "open_default"
+    ],
+    "anchors": [
+      "sheet.open-files.apps",
+      "sheet.open-files.cancel",
+      "settings.apps.list"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/photos/2026",
+        "right": "{home}/projects/tools",
+        "focus": "left"
+      },
+      "id": "open_in_apps.a-769ed6e566-1",
+      "presentation": {
+        "id": "open_in_apps.introduction",
+        "title": "Open files in their apps",
+        "narration": "Enter on a file opens it, or the selected files, in its default app when Settings › Apps has that app on; a file type can go to the editor instead.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Files",
+      "id": "open_in_apps.a-ded5fddc77-1"
+    },
+    {
+      "caption": "Enter opens files",
+      "sub": "Select photos and press Enter: each file goes to its default app, here Preview",
+      "id": "open_in_apps.a-9666ba1784-1",
+      "presentation": {
+        "id": "open_in_apps.enter-opens-files",
+        "title": "Enter opens files",
+        "narration": "Enter opens files. Select photos and press Enter: each file goes to its default app, here Preview.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@glob_select"
+      ],
+      "id": "open_in_apps.a-d9874f6ca6-1"
+    },
+    {
+      "wait": {
+        "glob": true
+      },
+      "id": "open_in_apps.a-1efa89e6ff-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "id": "open_in_apps.a-0be37b237d-1"
+    },
+    {
+      "type": "*.jpg",
+      "id": "open_in_apps.a-af89ee575e-1"
+    },
+    {
+      "keys": [
+        "Enter"
+      ],
+      "id": "open_in_apps.a-332a45bb8d-1"
+    },
+    {
+      "wait": {
+        "glob": false
+      },
+      "id": "open_in_apps.a-ccea205bb8-1"
+    },
+    {
+      "cursor": {
+        "side": "left",
+        "name": "beach.jpg"
+      },
+      "id": "open_in_apps.a-652db8e574-1"
+    },
+    {
+      "keys": [
+        "@enter_dir"
+      ],
+      "id": "open_in_apps.a-3547fcf013-1"
+    },
+    {
+      "wait": {
+        "hud": "in Preview"
+      },
+      "timeout": 10,
+      "id": "open_in_apps.a-66b5d4a584-1"
+    },
+    {
+      "pause": 1500,
+      "id": "open_in_apps.a-c25a6c3880-1"
+    },
+    {
+      "caption": "Only apps you allow",
+      "sub": "An app that is off in Settings › Apps asks first; Terminal would run the file",
+      "id": "open_in_apps.a-b8f8458ec8-1",
+      "presentation": {
+        "id": "open_in_apps.only-apps-you-allow",
+        "title": "Only apps you allow",
+        "narration": "Only apps you allow. An app that is off in Settings › Apps asks first; Terminal would run the file.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "touch": "{home}/projects/tools/deploy.command",
+      "id": "open_in_apps.a-ac6b546f74-1"
+    },
+    {
+      "focus": "right",
+      "id": "open_in_apps.a-95ef89dd41-1"
+    },
+    {
+      "keys": [
+        "@refresh_dir"
+      ],
+      "id": "open_in_apps.a-0740528ac4-1"
+    },
+    {
+      "wait": {
+        "rows": {
+          "side": "right",
+          "contains": "deploy.command"
+        }
+      },
+      "timeout": 10,
+      "id": "open_in_apps.a-4f585d6032-1"
+    },
+    {
+      "cursor": {
+        "side": "right",
+        "name": "deploy.command"
+      },
+      "id": "open_in_apps.a-26c7482f00-1"
+    },
+    {
+      "keys": [
+        "@enter_dir"
+      ],
+      "id": "open_in_apps.a-3547fcf013-2"
+    },
+    {
+      "wait": {
+        "sheet": "open-files"
+      },
+      "id": "open_in_apps.a-f6d3b24bbe-1"
+    },
+    {
+      "highlight": "sheet.open-files.apps",
+      "hold": 2200,
+      "id": "open_in_apps.a-161ced3d91-1"
+    },
+    {
+      "click": "sheet.open-files.cancel",
+      "id": "open_in_apps.a-d6f29a9ee6-1"
+    },
+    {
+      "wait": {
+        "sheet": null
+      },
+      "id": "open_in_apps.a-0f1fbb49b0-1"
+    },
+    {
+      "unhighlight": true,
+      "id": "open_in_apps.a-c572606fa8-1"
+    },
+    {
+      "caption": "The list",
+      "sub": "Settings › Apps lists the default apps on this Mac; turn any of them on or off",
+      "id": "open_in_apps.a-d1872cabc0-1",
+      "presentation": {
+        "id": "open_in_apps.the-list",
+        "title": "The list",
+        "narration": "The list. Settings › Apps lists the default apps on this Mac; turn any of them on or off.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "open_window": "settings",
+      "note": "apps",
+      "id": "open_in_apps.a-ffc7d019e0-1"
+    },
+    {
+      "wait": {
+        "window": "settings"
+      },
+      "id": "open_in_apps.a-dc7482375f-1"
+    },
+    {
+      "wait": {
+        "anchor": "settings.apps.list"
+      },
+      "timeout": 10,
+      "id": "open_in_apps.a-5896543864-1"
+    },
+    {
+      "highlight": "settings.apps.list",
+      "hold": 2400,
+      "id": "open_in_apps.a-3fd3e6bb5c-1"
+    },
+    {
+      "close_window": "settings",
+      "id": "open_in_apps.a-6821e08217-1"
+    },
+    {
+      "unhighlight": true,
+      "id": "open_in_apps.a-c572606fa8-2"
+    },
+    {
+      "caption": "Or the editor",
+      "sub": "A file type can go to the editor instead; F4 always does. Here Lua scripts go there",
+      "id": "open_in_apps.a-cf2d52315b-1",
+      "presentation": {
+        "id": "open_in_apps.or-the-editor",
+        "title": "Or the editor",
+        "narration": "Or the editor. A file type can go to the editor instead; F four always does. Here Loo ah scripts go there.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "set_preference": {
+        "open_types": {
+          "lua": "editor"
+        }
+      },
+      "id": "open_in_apps.a-559cc684bb-1"
+    },
+    {
+      "cursor": {
+        "side": "right",
+        "name": "copy-jpg.lua"
+      },
+      "id": "open_in_apps.a-de3ce96f49-1"
+    },
+    {
+      "keys": [
+        "@enter_dir"
+      ],
+      "id": "open_in_apps.a-3547fcf013-3"
+    },
+    {
+      "wait": {
+        "editor": {
+          "running": true
+        }
+      },
+      "timeout": 25,
+      "id": "open_in_apps.a-4e658cd5d7-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "contains": "copy-jpg"
+        }
+      },
+      "timeout": 25,
+      "id": "open_in_apps.a-e04a5759f0-1"
+    },
+    {
+      "pause": 1500,
+      "id": "open_in_apps.a-c25a6c3880-2"
+    },
+    {
+      "editor_keys": [
+        "F10"
+      ],
+      "id": "open_in_apps.a-cc9ffb3357-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "running": false
+        }
+      },
+      "timeout": 10,
+      "id": "open_in_apps.a-df0d45c496-1"
+    },
+    {
+      "uncaption": true,
+      "id": "open_in_apps.a-4df2c52c18-1"
+    }
+  ]
+}

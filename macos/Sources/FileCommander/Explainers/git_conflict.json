@@ -1,7 +1,7 @@
 {
   "id": "git_conflict",
   "title": "Resolving a conflict",
-  "order": 37,
+  "order": 38,
   "duration": 50,
   "chapter": "git",
   "needs": {

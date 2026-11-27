@@ -1,7 +1,7 @@
 {
   "id": "workspace_restore",
   "title": "Quit and come back",
-  "order": 29,
+  "order": 30,
   "duration": 40,
   "chapter": "recovery",
   "needs": {

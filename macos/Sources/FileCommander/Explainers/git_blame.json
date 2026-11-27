@@ -1,7 +1,7 @@
 {
   "id": "git_blame",
   "title": "Who changed this line",
-  "order": 41,
+  "order": 42,
   "duration": 35,
   "chapter": "git",
   "needs": {

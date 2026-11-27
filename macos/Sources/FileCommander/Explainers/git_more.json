@@ -1,7 +1,7 @@
 {
   "id": "git_more",
   "title": "Worktrees, patches and settings",
-  "order": 43,
+  "order": 44,
   "duration": 45,
   "chapter": "git",
   "needs": {

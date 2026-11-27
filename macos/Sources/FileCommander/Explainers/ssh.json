@@ -1,7 +1,7 @@
 {
   "id": "ssh",
   "title": "SSH servers",
-  "order": 17,
+  "order": 18,
   "duration": 80,
   "chapter": "places",
   "needs": {

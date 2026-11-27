@@ -58,6 +58,8 @@ struct AppPreferences: Codable, Equatable {
   var sidebarShown = true
   /// Sidebar sections the user collapsed: "bookmarks", "servers", "locations".
   var collapsedSidebarSections: [String] = []
+  /// Settings › Apps: the apps Enter opens files in, and file types sent elsewhere.
+  var open = OpenPreferences()
 
   init() {}
 
@@ -88,6 +90,7 @@ struct AppPreferences: Codable, Equatable {
     editorTelemetry = try c.decodeIfPresent(Bool.self, forKey: .editorTelemetry) ?? d.editorTelemetry
     sidebarShown = try c.decodeIfPresent(Bool.self, forKey: .sidebarShown) ?? d.sidebarShown
     collapsedSidebarSections = try c.decodeIfPresent([String].self, forKey: .collapsedSidebarSections) ?? d.collapsedSidebarSections
+    open = (try? c.decodeIfPresent(OpenPreferences.self, forKey: .open)) ?? d.open
   }
 
   static func load(from url: URL) -> AppPreferences {

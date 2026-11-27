@@ -1,7 +1,7 @@
 {
   "id": "pause_resume",
   "title": "Pause and resume",
-  "order": 15,
+  "order": 16,
   "duration": 70,
   "chapter": "jobs",
   "needs": {

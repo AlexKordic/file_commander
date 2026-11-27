@@ -237,6 +237,7 @@ final class TutorialCoordinator: ExplainerHost {
     var collapsedSidebarSections: [String]?
     var sidebarShown: Bool?
     var editorTelemetry: Bool?
+    var open: OpenPreferences?
   }
 
   private func takeSnapshot() -> Snapshot {
@@ -246,7 +247,7 @@ final class TutorialCoordinator: ExplainerHost {
                     singlePane: app.engine.singlePane, focusedSide: app.engine.focusedSide, paneSplit: p.paneSplit,
                     bookmarks: app.engine.bookmarks.map(\.encoded), terminalEditor: p.terminalEditor,
                     collapsedSidebarSections: p.collapsedSidebarSections, sidebarShown: p.sidebarShown,
-                    editorTelemetry: p.editorTelemetry)
+                    editorTelemetry: p.editorTelemetry, open: p.open)
   }
 
   private func restore(closeTabs: Bool) {
@@ -264,6 +265,7 @@ final class TutorialCoordinator: ExplainerHost {
       if let collapsed = s.collapsedSidebarSections { app.preferences.collapsedSidebarSections = collapsed }
       if let shown = s.sidebarShown { app.setSidebarShown(shown) }
       if let telemetry = s.editorTelemetry { app.preferences.editorTelemetry = telemetry }
+      if let open = s.open { app.preferences.open = open }
       app.theme.zoom = s.zoom
       if app.preferences.theme != s.theme || app.theme.active.name != s.theme {
         app.preferences.theme = s.theme
@@ -584,6 +586,9 @@ final class TutorialCoordinator: ExplainerHost {
         case "editor_telemetry": app.preferences.editorTelemetry = value.bool ?? false
         case "sidebar": app.setSidebarShown(value.bool ?? false)
         case "sidebar_sections": app.preferences.collapsedSidebarSections = value.strings
+        // Settings › Apps' file types: {"lua": "editor"}.
+        case "open_types":
+          for (ext, choice) in value.object ?? [:] { app.preferences.open.types[ext] = choice.string }
         default: break
         }
       }

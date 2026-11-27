@@ -1,0 +1,94 @@
+import XCTest
+@testable import FileCommander
+
+/// The rules Enter follows to open files in apps (Settings › Apps).
+final class DefaultAppsTests: XCTestCase {
+  private let preview = AppRef(id: "com.apple.Preview", url: URL(fileURLWithPath: "/System/Applications/Preview.app"), name: "Preview")
+  private let terminal = AppRef(id: "com.apple.Terminal", url: URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app"), name: "Terminal")
+  private let music = AppRef(id: "com.apple.Music", url: URL(fileURLWithPath: "/System/Applications/Music.app"), name: "Music")
+  private let vlc = AppRef(id: "org.videolan.vlc", url: URL(fileURLWithPath: "/Applications/VLC.app"), name: "VLC")
+  private let sublime = AppRef(id: "com.sublimetext.4", url: URL(fileURLWithPath: "/Applications/Sublime Text.app"), name: "Sublime Text")
+  // Not known, and in a cache folder: this Mac's default for .svg and .ogg when the survey was made.
+  private let testChrome = AppRef(id: "com.google.chrome.for.testing",
+                                  url: URL(fileURLWithPath: "/Users/someone/Library/Caches/ms-playwright/chromium/Google Chrome for Testing.app"),
+                                  name: "Google Chrome for Testing")
+
+  private func rules(_ preferences: OpenPreferences = OpenPreferences()) -> OpenRules {
+    let byExtension = ["jpg": preview, "png": preview, "pdf": preview, "command": terminal, "mp3": music, "ts": vlc, "mkv": vlc,
+                       "ogg": testChrome, "go": sublime]
+    let byID = Dictionary(uniqueKeysWithValues: [preview, terminal, music, vlc, sublime, testChrome].map { ($0.id, $0) })
+    return OpenRules(preferences: preferences, defaultApp: { byExtension[$0.pathExtension.lowercased()] }, appWithID: { byID[$0] })
+  }
+
+  private func files(_ names: String...) -> [URL] { names.map { URL(fileURLWithPath: "/tmp/demo/\($0)") } }
+
+  func testKnownAppsGroupTheirFilesInOrder() {
+    let plan = rules().plan(files("b.jpg", "movie.mkv", "a.PNG", "doc.pdf", "main.go"))
+    XCTAssertEqual(plan.groups.map(\.app.id), ["com.apple.Preview", "org.videolan.vlc", "com.sublimetext.4"])
+    XCTAssertEqual(plan.groups[0].files.map(\.lastPathComponent), ["b.jpg", "a.PNG", "doc.pdf"])
+    XCTAssertTrue(plan.asks.isEmpty && plan.toEditor.isEmpty && plan.noApp.isEmpty)
+    XCTAssertFalse(plan.needsQuestion)
+  }
+
+  func testAppsThatAreOffAsk() {
+    let plan = rules().plan(files("deploy.command", "song.mp3", "song.ogg", "a.jpg"))
+    XCTAssertEqual(plan.groups.map(\.app.id), ["com.apple.Preview"])
+    XCTAssertEqual(plan.asks.map(\.app.id), ["com.apple.Terminal", "com.apple.Music", "com.google.chrome.for.testing"])
+    XCTAssertTrue(plan.needsQuestion)
+    XCTAssertTrue(KnownApps.runsFiles("com.apple.Terminal"))
+    XCTAssertFalse(KnownApps.runsFiles("com.apple.Music"))
+  }
+
+  func testNoDefaultAppIsNotSentToTheEditor() {
+    let plan = rules().plan(files("notes.conf", "README"))
+    XCTAssertEqual(plan.noApp.map(\.lastPathComponent), ["notes.conf", "README"])
+    XCTAssertTrue(plan.toEditor.isEmpty && plan.groups.isEmpty && !plan.needsQuestion)
+  }
+
+  func testFileTypesGoWhereSettingsSay() {
+    var preferences = OpenPreferences()
+    preferences.types = ["ts": OpenPreferences.editor, "ogg": "org.videolan.vlc", "conf": OpenPreferences.editor, "mp3": "com.missing.app"]
+    let plan = rules(preferences).plan(files("app.ts", "song.ogg", "notes.conf", "song.mp3"))
+    XCTAssertEqual(plan.toEditor.map(\.lastPathComponent), ["app.ts", "notes.conf"])
+    // A chosen app is allowed by the choice, even one that is off or unknown.
+    XCTAssertEqual(plan.groups.map(\.app.id), ["org.videolan.vlc"])
+    // A chosen app that isn't installed falls back to the default app, here Music, which is off.
+    XCTAssertEqual(plan.asks.map(\.app.id), ["com.apple.Music"])
+  }
+
+  func testSavedChoicesOverrideTheTable() {
+    var preferences = OpenPreferences()
+    preferences.apps = ["com.apple.Preview": false, "com.apple.Music": true, "com.google.chrome.for.testing": true]
+    let plan = rules(preferences).plan(files("a.jpg", "song.mp3", "song.ogg"))
+    XCTAssertEqual(plan.groups.map(\.app.id), ["com.apple.Music", "com.google.chrome.for.testing"])
+    XCTAssertEqual(plan.asks.map(\.app.id), ["com.apple.Preview"])
+  }
+
+  func testKnownIdsCountOnlyFromAppFolders() {
+    XCTAssertTrue(KnownApps.onByDefault(preview))
+    XCTAssertTrue(KnownApps.onByDefault(vlc))
+    XCTAssertFalse(KnownApps.onByDefault(music))
+    XCTAssertFalse(KnownApps.onByDefault(testChrome))
+    let stray = AppRef(id: "com.apple.Preview", url: URL(fileURLWithPath: "/Users/someone/Downloads/Preview.app"), name: "Preview")
+    XCTAssertFalse(KnownApps.onByDefault(stray))
+    let safari = AppRef(id: "com.apple.Safari", url: URL(fileURLWithPath: "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"), name: "Safari")
+    XCTAssertTrue(KnownApps.onByDefault(safari))
+    XCTAssertNotNil(KnownApps.reason("com.apple.archiveutility"))
+    XCTAssertNil(KnownApps.reason("com.apple.Preview"))
+  }
+
+  func testManyFilesAsk() {
+    let eleven = (1...11).map { URL(fileURLWithPath: "/tmp/demo/\($0).jpg") }
+    XCTAssertTrue(rules().plan(eleven).needsQuestion)
+    XCTAssertFalse(rules().plan(Array(eleven.prefix(10))).needsQuestion)
+  }
+
+  func testPreferencesFromAnOlderFileKeepTheirValues() throws {
+    let older = try JSONDecoder().decode(AppPreferences.self, from: Data(#"{"zoom": 1.5}"#.utf8))
+    XCTAssertEqual(older.zoom, 1.5)
+    XCTAssertEqual(older.open, OpenPreferences())
+    let partial = try JSONDecoder().decode(OpenPreferences.self, from: Data(#"{"types": {"md": "editor"}}"#.utf8))
+    XCTAssertEqual(partial.types, ["md": "editor"])
+    XCTAssertTrue(partial.apps.isEmpty && partial.met.isEmpty)
+  }
+}

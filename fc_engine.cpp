@@ -891,6 +891,12 @@ std::string open_in_editor() { return started() ? app().open_in_editor() : "Not 
 std::string open_file_in_editor(const std::string& path, int side) {
   return started() ? app().open_file_in_editor(Filepath(path), side) : "Not started";
 }
+std::string open_files_in_editor(const StringList& paths) {
+  if (!started()) return "Not started";
+  std::vector<Filepath> files;
+  for (const auto& path : paths) files.emplace_back(path);
+  return app().open_files_in_editor(files);
+}
 std::string switch_to_editor() { return started() ? app().switch_to_editor() : "Not started"; }
 StringList editor_opened_files() {
   StringList out;

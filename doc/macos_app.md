@@ -15,6 +15,7 @@ checkout to build and install it in Applications. See
 - [Keys](#keys)
 - [Selecting](#selecting)
 - [File operations and jobs](#file-operations-and-jobs)
+- [Opening files in their apps](#opening-files-in-their-apps)
 - [Transfer speed](#transfer-speed)
 - [SSH](#ssh)
 - [The editor](#the-editor)
@@ -72,7 +73,7 @@ Choose a key preset in the welcome sheet or in Settings › Keys:
 | | Commander preset | Mac preset |
 | --- | --- | --- |
 | Command palette | `F1` | `⇧⌘P` |
-| Open / Enclosing folder | `Enter` / `?` | `⌘↓` / `⌘↑` |
+| Open (folders, archives, files in their apps) / Enclosing folder | `Enter` / `?` | `⌘↓` / `⌘↑` |
 | Open as Archive | `⌃PageDown` | `⌥⌘↓` |
 | Rename, Find, Open in Editor | `F2`, `F3`, `F4` | `Return`, `⌘F`, `⌘O` |
 | New File | `Shift+F4` | `Shift+F4` |
@@ -147,6 +148,16 @@ If File Commander quits or crashes in the middle of a transfer, the transfer is
 back, paused, in Activity the next time; **Resume** checks the files first and
 continues file by file. See
 [after a crash or quit](user_guide.md#after-a-crash-or-quit).
+
+## Opening files in their apps
+
+**Open** (`Enter`, or a double-click) on a folder or an archive opens it in the pane. A `.app` bundle is a folder here, so Open goes into it. On an ordinary file, Open takes the selected files, or the file under the cursor when nothing is selected, and opens each in its default app. Files for the same app go to it together, so five photos open in one Preview window. **File › Open in App** does the same from the menu, the context menu or the palette. F4 always opens the editor.
+
+File Commander doesn't trust every default app. **Settings › Apps** lists the default apps of common file types on this Mac, each with a switch. Apps that show a file without changing anything start on: Preview, QuickTime Player, Safari, TextEdit, Font Book, Mail, Console, Pages, Numbers and Keynote, Xcode, and well-known players, browsers, office apps and code editors. These start off: apps that run what they open (Terminal, iTerm), install software (Installer), add files to their library (Music, Photos, Books, Contacts, Calendar) or extract archives next to them (Archive Utility). Any other app, or a known one outside an Applications or system folder, starts off too. **Add App…** turns on an app that isn't listed.
+
+When a file's app is off, Open asks first. The sheet names each app with its files and can turn the app on for next time. For an app that runs files the button says **Run**, and Return doesn't press it. Open also asks before opening more than 10 files. Under **File types**, a file type can go to File Commander's editor or to another app that opens it, instead of its default app. A file no app opens stays put, and a notice points to F4.
+
+Files on SSH servers and inside archives aren't on this Mac, so Open refuses them; copy them to a local folder first. The terminal interface doesn't open files in apps.
 
 ## Transfer speed
 
@@ -280,15 +291,13 @@ bookmarks, palette usage, the editor session and paused transfers carry over
 between the two; only one of them can use a profile at a time. Start the app
 with `--profile DIR` to use another profile (`DIR/file_commander`).
 
-App-only settings (key preset and bindings, selection style, theme, appearance,
-text size and tutorial progress) are in `app_settings.json` in the profile,
-so the terminal interface's `settings.json` key bindings stay its own.
-Preferences are saved as soon as they change.
+App-only settings (key preset and bindings, selection style, theme, appearance, text size, the apps and file types of Settings › Apps, and tutorial progress) are in `app_settings.json` in the profile, so the terminal interface's `settings.json` key bindings stay its own. Preferences are saved as soon as they change.
 
 ## Differences from the terminal interface
 
 - Settings are saved immediately, not only on a normal exit.
 - Sorting has keys (View › Sort By).
+- Open on a file opens it in its app ([Opening files in their apps](#opening-files-in-their-apps)); in the terminal interface it does nothing.
 - The terminal interface's dialogs are sheets, popovers and windows; the
   palette's **Help** and **Transfer Speed** are new.
 - Lua scripts run the terminal interface (`fc run`) in a window; they don't

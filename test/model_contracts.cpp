@@ -287,6 +287,63 @@ void editor() {
   unsetenv("FC_FRESH_FAKE_SCENE");
 }
 
+// Enter on an ordinary file sends the selection's files (or the cursor's file) to the front end, which opens them in their apps.
+// Folders, bundles and compressed files keep what Enter did before.
+void open_files() {
+  Fixture f;
+  setenv("XDG_CONFIG_HOME", (f / "config").c_str(), 1);
+  world(f);
+  fs::create_directories(f / "photos" / "Viewer.app" / "Contents");
+  write(f / "photos" / "dump.gz", "not really gzip");
+  UiDispatcher dispatcher;
+  AppModel     app(f / "photos", f.root, dispatcher.poster());
+  app.pane(0).restart_initial_load();
+  app.pane(1).restart_initial_load();
+  pump(dispatcher, [&] { return !app.pane(0).loading() && !app.pane(1).loading() && app.pane(0).dir().items.size() == 5; }, "panes not loaded");
+  auto& pane = app.pane(0);
+  auto  item = [&](const std::string& name) {
+    for (int row : pane.visible_rows())
+      if (pane.dir().items[row].filename_ref() == name) return row;
+    throw std::runtime_error("no item " + name);
+  };
+  const auto photos = pane.dir().path;
+  pane.set_cursor(item("notes.txt"));
+  require(app.execute("enter_dir"), "Enter on a file must run");
+  auto requests = app.take_dialog_requests();
+  require(requests.size() == 1 && requests[0].name == "OpenDefault" && requests[0].selected.size() == 1 && requests[0].selected[0].filename() == "notes.txt",
+          "Enter on a file asks the front end to open it");
+  require(pane.dir().path == photos && pane.cursor_item()->filename_ref() == "notes.txt", "opening a file leaves the pane as it was");
+
+  pane.toggle_select(item("night-ferry.jpg"));
+  pane.toggle_select(item("Viewer.app"));
+  pane.toggle_select(item("lighthouse.jpg"));
+  pane.set_cursor(item("lighthouse.jpg"));
+  require(app.execute("enter_dir"), "Enter on a selected file must run");
+  requests = app.take_dialog_requests();
+  require(requests.size() == 1 && requests[0].name == "OpenDefault" && requests[0].selected.size() == 2 &&
+            requests[0].selected[0].filename() == "lighthouse.jpg" && requests[0].selected[1].filename() == "night-ferry.jpg",
+          "Enter opens the selected files in display order and leaves the selected folder out");
+
+  pane.set_cursor(item("dump.gz"));
+  app.execute("enter_dir");
+  requests = app.take_dialog_requests();
+  require(requests.size() == 1 && requests[0].name == "Extract", "Enter on a compressed file still offers extraction");
+
+  pane.clear_selection();
+  pane.toggle_select(item("Viewer.app"));
+  app.take_notices();
+  require(app.execute("open_default"), "Open in App must run");
+  require(app.take_dialog_requests().empty(), "a selection of folders opens nothing");
+  auto notices = app.take_notices();
+  require(notices.size() == 1 && notices[0] == "No files to open", "a selection of folders says there is nothing to open");
+
+  pane.clear_selection();
+  pane.set_cursor(item("Viewer.app"));
+  require(app.execute("enter_dir"), "Enter on a bundle must run");
+  require(app.take_dialog_requests().empty(), "Enter on an app bundle opens no app");
+  pump(dispatcher, [&] { return !pane.loading() && pane.dir().path.filename() == "Viewer.app"; }, "Enter goes into an app bundle");
+}
+
 // 100,000 entries: the listing must load, and filtering and sorting must stay
 // interactive (the app re-reads rows lazily, so the model is what costs).
 void large() {
@@ -330,7 +387,7 @@ int main(int argc, char** argv) {
     n();                                                                                                                                                       \
     found = true;                                                                                                                                              \
   }
-    RUN(panes) RUN(commands) RUN(rate) RUN(engine) RUN(editor) RUN(new_file)
+    RUN(panes) RUN(commands) RUN(rate) RUN(engine) RUN(editor) RUN(new_file) RUN(open_files)
     if (name == "large") {  // Not part of "all": it writes 100,000 files.
       large();
       found = true;

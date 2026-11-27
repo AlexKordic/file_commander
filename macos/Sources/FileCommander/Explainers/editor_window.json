@@ -1,7 +1,7 @@
 {
   "id": "editor_window",
   "title": "Files and editor in one window",
-  "order": 20,
+  "order": 21,
   "duration": 80,
   "chapter": "editor",
   "needs": {

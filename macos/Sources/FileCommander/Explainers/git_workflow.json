@@ -1,7 +1,7 @@
 {
   "id": "git_workflow",
   "title": "Branch workflows",
-  "order": 45,
+  "order": 46,
   "duration": 40,
   "chapter": "git",
   "needs": {
