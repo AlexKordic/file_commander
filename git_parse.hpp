@@ -150,6 +150,7 @@ struct StashRecord {
   std::string oid;
   int64_t     time = 0;
   std::string subject;  // "On main: message" or "WIP on main: abc subject"
+  std::string base;     // The commit it was made on (its first parent).
 };
 std::vector<StashRecord> parse_stashes(std::string_view text);
 

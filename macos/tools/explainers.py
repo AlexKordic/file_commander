@@ -440,8 +440,25 @@ E['editor_basics'] = dict(
            wait({'editor': {'contains': 'draft'}}, timeout=15), {'pause': 1500},
            {'editor_keys': ['F10']}, wait({'editor': {'running': False}}, timeout=10), {'uncaption': True}])
 
+E['editor_new_file'] = dict(
+    title='A new file', order=19, duration=35, chapter='editor', needs={'editor': True},
+    summary='Shift+F4 names a new file in the folder and opens it in the editor; saving writes it there.',
+    covers={'commands': ['new_file'], 'anchors': ['sheet.new-file.name']},
+    steps=[tabs('{home}/projects/notes', '{home}/projects/website'), {'chapter': 'Editor'},
+           cap('A new file', 'Shift+F4 asks for a name, creates the file in this folder and opens it in the editor'),
+           keys('@new_file'), wait({'sheet': 'new-file'}), wait({'text_focus': True}), hl('sheet.new-file.name', hold=1200),
+           {'type': 'packing.txt'}, keys('Enter'), wait({'sheet': None}, timeout=10),
+           wait({'editor': {'running': True}}, timeout=25), wait({'editor': {'window': 'main'}}, timeout=5),
+           wait({'editor': {'contains': 'packing.txt'}}, timeout=25),
+           cap('Write and save', '\u2318S writes it to the folder it was created in'),
+           {'editor_type': 'Camera, water, a hat'}, wait({'editor': {'contains': 'a hat'}}, timeout=10),
+           {'editor_keys': ['Cmd+S']}, wait({'file': {'path': '{home}/projects/notes/packing.txt', 'contains': 'a hat'}}, timeout=15),
+           cap('In the pane', 'Back in File Commander, the new file is in the folder'),
+           {'editor_keys': ['F10']}, wait({'editor': {'running': False}}, timeout=10),
+           wait({'rows': {'side': 'left', 'contains': 'packing.txt'}}, timeout=10), {'pause': 1500}, {'uncaption': True}])
+
 E['editor_window'] = dict(
-    title='Files and editor in one window', order=19, duration=80, chapter='editor', needs={'editor': True, 'idle_queue': True},
+    title='Files and editor in one window', order=20, duration=80, chapter='editor', needs={'editor': True, 'idle_queue': True},
     summary="F4 turns the window into the editor: Fresh's menus in the menu bar, tabs, the command palette and the file sidebar.",
     covers={'anchors': ['editor.tabs', 'editor.status', 'editor.palette', 'editor.explorer', 'toolbar.mode', 'jobs.bar']},
     steps=[tabs('{home}/photos', '{home}/backup'), {'chapter': 'Editor'},
@@ -478,7 +495,7 @@ E['editor_window'] = dict(
            {'editor_keys': ['F10']}, wait({'editor': {'running': False}}, timeout=10), {'uncaption': True}])
 
 E['editor_ssh'] = dict(
-    title='Edit files on a server', order=20, duration=55, chapter='editor', needs={'editor': True},
+    title='Edit files on a server', order=21, duration=55, chapter='editor', needs={'editor': True},
     summary='Open a file of an SSH tab in the editor; Fresh works on the server and saves there.',
     covers={'anchors': ['editor.status']},
     steps=[tabs('{home}', '{home}/projects'), {'chapter': 'Editor'},
@@ -496,7 +513,7 @@ E['editor_ssh'] = dict(
            {'pause': 1400}, {'editor_keys': ['F10']}, wait({'editor': {'running': False}}, timeout=10), {'uncaption': True}])
 
 E['editor_multicursor'] = dict(
-    title='Multiple cursors', order=21, duration=60, chapter='editor', needs={'editor': True},
+    title='Multiple cursors', order=22, duration=60, chapter='editor', needs={'editor': True},
     summary='Paste photo paths into code, then edit every line at once with multiple cursors.',
     covers={'anchors': ['editor.text']},
     steps=[tabs('{home}/camera', '{home}/projects/website'), {'chapter': 'Editor'},
@@ -518,7 +535,7 @@ E['editor_multicursor'] = dict(
            {'uncaption': True}])
 
 E['editor_restart'] = dict(
-    title='Restart the editor', order=22, duration=35, chapter='editor', needs={'editor': True},
+    title='Restart the editor', order=23, duration=35, chapter='editor', needs={'editor': True},
     summary='After upgrading Fresh, restart its backend; unsaved text survives.',
     covers={'commands': ['restart_editor_backend'], 'anchors': ['sheet.restart.confirm']},
     steps=[tabs('{home}/projects/notes', '{home}'), {'chapter': 'Editor'},
@@ -532,7 +549,7 @@ E['editor_restart'] = dict(
            {'editor_keys': ['F10']}, wait({'editor': {'running': False}}, timeout=10), {'uncaption': True}])
 
 E['editor_terminal'] = dict(
-    title='The editor as a terminal', order=23, duration=45, chapter='editor', needs={'editor': True},
+    title='The editor as a terminal', order=24, duration=45, chapter='editor', needs={'editor': True},
     summary="Settings \u203a Editor can show Fresh's own terminal interface in place of the native editor.",
     covers={'anchors': ['settings.editor.terminal']},
     steps=[tabs('{home}/projects/notes', '{home}'), {'chapter': 'Editor'},
@@ -550,26 +567,28 @@ E['editor_terminal'] = dict(
            {'pause': 600}, {'uncaption': True}])
 
 E['editor_compose'] = dict(
-    title='Markdown Compose', order=24, duration=65, chapter='editor', needs={'editor': True},
+    title='Markdown Compose', order=25, duration=65, chapter='editor', needs={'editor': True},
     summary='Read and edit Markdown with proportional text, larger headings, images and tables, using the available pane width.',
     steps=[tabs('{home}/projects/notes', '{home}/camera'), {'chapter': 'Editor'},
            cap('Start with Markdown', 'One file can be read as source or edited as a composed page'),
            cursor('left', 'compose.md'), keys('@open_in_editor'), wait({'editor': {'running': True}}, timeout=25),
            wait({'editor': {'contains': 'Field Notes'}}, timeout=25),
-           cap('Open Compose', 'The editor palette contains Markdown: Toggle Compose/Preview'),
-           {'editor_keys': ['Cmd+Shift+P']}, wait({'editor': {'shows': 'palette'}}, timeout=10),
-           {'editor_type': 'toggle compose'}, {'pause': 500}, {'editor_keys': ['Enter']},
+           # Markdown opens composed (the default since Fresh 000cfa4ce).
            wait({'editor': {'compose': True}}, timeout=25),
-           cap('Room for the page', 'Proportional text and larger headings use the available pane width'), {'pause': 1800},
+           cap('Room for the page', 'Markdown opens composed: proportional text and larger headings use the available pane width'), {'pause': 1800},
            cap('Edit in place', 'Typing changes the Markdown document while the composed view stays visible'),
            {'editor_keys': ['End']}, {'editor_type': ' — draft'}, wait({'editor': {'contains': 'draft'}}, timeout=15),
            cap('Images and tables', 'Images and measured table cells are part of the document flow'),
            {'editor_keys': ['PageDown']}, {'pause': 2000},
+           cap('The source', 'The editor palette has Markdown: Toggle Compose/Preview, for this view'),
+           {'editor_keys': ['Cmd+Shift+P']}, wait({'editor': {'shows': 'palette'}}, timeout=10),
+           {'editor_type': 'toggle compose'}, {'pause': 500}, {'editor_keys': ['Enter']},
+           wait({'editor': {'compose': False}}, timeout=25), wait({'editor': {'contains': r'\*\*clear ideas\*\*'}}, timeout=15), {'pause': 1500},
            cap('Back to the files', 'The editor keeps this document and its unsaved changes'),
            {'editor_keys': ['F10']}, wait({'editor': {'running': False}}, timeout=10), {'uncaption': True}])
 
 E['palette_keys'] = dict(
-    title='Commands and keys', order=24, duration=55, chapter='yours',
+    title='Commands and keys', order=26, duration=55, chapter='yours',
     summary='Find any command in the palette, rebind its key, and pick a key preset.',
     covers={'commands': ['command_palette'], 'anchors': ['palette.field']},
     steps=[tabs('{home}', '{home}/camera'), {'chapter': 'Make It Yours'},
@@ -583,7 +602,7 @@ E['palette_keys'] = dict(
            {'open_window': 'settings', 'note': 'keys'}, {'pause': 2600}, {'close_window': 'settings'}, {'uncaption': True}])
 
 E['themes'] = dict(
-    title='Themes, colors and fonts', order=25, duration=60, chapter='yours', needs={'settings': True},
+    title='Themes, colors and fonts', order=27, duration=60, chapter='yours', needs={'settings': True},
     summary='Light and dark, colors for both, and a font and size for every element.',
     covers={'commands': ['edit_theme_colors'], 'anchors': ['settings.appearance.preview', 'settings.appearance.font.bigger']},
     steps=[tabs('{home}/camera', '{home}/music'), {'chapter': 'Make It Yours'},
@@ -605,7 +624,7 @@ E['themes'] = dict(
            {'uncaption': True}])
 
 E['scripting'] = dict(
-    title='Lua scripts', order=26, duration=40, chapter='yours', needs={'idle_queue': True},
+    title='Lua scripts', order=28, duration=40, chapter='yours', needs={'idle_queue': True},
     summary="Automate File Commander with Lua: a script copies the camera's photos.",
     covers={'commands': ['run_script']},
     steps=[tabs('{home}/projects/tools', '{home}/backup'), {'chapter': 'Make It Yours'},
@@ -619,7 +638,7 @@ E['scripting'] = dict(
            {'uncaption': True}])
 
 E['workspace_restore'] = dict(
-    title='Quit and come back', order=27, duration=40, chapter='recovery', needs={'restart': True},
+    title='Quit and come back', order=29, duration=40, chapter='recovery', needs={'restart': True},
     summary='Tabs, folders, selections and filters come back after a quit.',
     covers={'anchors': ['pane.left.tabs']},
     steps=[tabs('{home}/camera', '{home}/music'), {'chapter': 'Recovery'},
@@ -632,7 +651,7 @@ E['workspace_restore'] = dict(
            keys(*['Backspace'] * 2, gap=120), keys('@clear_selection'), {'uncaption': True}])
 
 E['crash_recovery'] = dict(
-    title='Crash recovery', order=28, duration=75, chapter='recovery', needs={'crash': True, 'idle_queue': True},
+    title='Crash recovery', order=30, duration=75, chapter='recovery', needs={'crash': True, 'idle_queue': True},
     summary='A real crash in the middle of a copy: what comes back, and how the copy continues.',
     covers={'commands': ['simulate_crash'], 'anchors': ['activity.recovery', 'activity.resume']},
     steps=[tabs('{home}/music', '{home}/backup'), {'chapter': 'Recovery'}, {'set_transfer_speed': '3 MiB'},
@@ -652,7 +671,7 @@ E['crash_recovery'] = dict(
 
 
 E['git_view'] = dict(
-    title='Three faces of one window', order=29, duration=45, chapter='git', needs={'git': True},
+    title='Three faces of one window', order=31, duration=45, chapter='git', needs={'git': True},
     summary='Files, the editor and Git share one window; Git shows the repository of the focused folder.',
     covers={'anchors': ['toolbar.mode', 'git.tabs', 'git.history'], 'commands': ['show_git']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
@@ -672,10 +691,10 @@ E['git_view'] = dict(
 
 
 E['git_history'] = dict(
-    title='Reading history', order=30, duration=60, chapter='git', needs={'git': True},
+    title='Reading history', order=32, duration=60, chapter='git', needs={'git': True},
     summary='The history with its graph, a commit page with its files and diffs, and moving around by keyboard.',
     covers={'anchors': ['git.history', 'git.refs', 'git.commit.header', 'git.status.log'],
-            'commands': ['git_back', 'git_forward', 'git_go_head', 'git_go_working_tree', 'git_go_parent', 'git_go_child', 'git_go_second_parent',
+            'commands': ['git_diff_style', 'git_pin', 'git_unfold_merges', 'git_back', 'git_forward', 'git_go_head', 'git_go_working_tree', 'git_go_parent', 'git_go_child', 'git_go_second_parent',
                          'git_go_reference', 'git_go_commit', 'git_focus_references', 'git_focus_history', 'git_focus_detail',
                          'git_filter_references', 'git_unfold_all', 'git_fold_all', 'git_toggle_whitespace', 'git_more_context',
                          'git_less_context', 'git_whole_file', 'git_current_branch_only', 'git_first_parents_only', 'git_show_all_refs',
@@ -695,14 +714,17 @@ E['git_history'] = dict(
            keys('@git_go_working_tree'), wait({'git': {'selected': 'changes'}}), {'pause': 900},
            cap('What File Commander ran', 'Every git command, with its output, in the command log'),
            keys('@git_command_log'), wait({'anchor': 'git.log'}, timeout=5), {'pause': 1500}, keys('@git_command_log'),
-           {'pause': 500}, {'uncaption': True}])
+           {'pause': 500}, cap('Reading diffs', 'Unified or side by side, and Pin keeps a file\'s diff as a page of its own, in a tab over this area'),
+           {'pause': 1500},
+           cap('Folded merges', 'A merge shows as one row; → unfolds the branch it brought in, and View › Unfold All Merges keeps them open'),
+           {'pause': 1800}, {'uncaption': True}])
 
 E['git_commit'] = dict(
-    title='Staging and committing', order=31, duration=60, chapter='git', needs={'git': True, 'git_changes': True},
+    title='Staging and committing', order=33, duration=60, chapter='git', needs={'git': True, 'git_changes': True},
     summary='The Changes page: unfold a file to read its diff, stage it, write the message and commit.',
     covers={'anchors': ['git.changes', 'git.composer', 'git.commit.button'],
             'commands': ['git_stage_toggle', 'git_discard', 'git_amend', 'git_commit_no_hooks', 'git_amend_no_hooks', 'git_stage_changed',
-                         'git_earlier_messages', 'git_wrap_paragraph']},
+                         'git_earlier_messages', 'git_wrap_paragraph', 'git_commit_options', 'git_stage_pattern', 'git_unstage_pattern']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
            keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'changed': 2, 'untracked': 1}}, timeout=20),
            keys('@git_go_working_tree'), wait({'git': {'selected': 'changes'}}),
@@ -719,11 +741,12 @@ E['git_commit'] = dict(
            wait({'git': {'staged': 0, 'changed': 1, 'head_subject': 'Add the lunch stop at the market'}}, timeout=20), {'pause': 900},
            cap('Everything at once', 'Stage Everything, and Unstage Everything again'),
            keys('@git_stage_all'), wait({'git': {'staged': 2, 'changed': 0, 'untracked': 0}}, timeout=10), {'pause': 700},
-           keys('@git_unstage_all'), wait({'git': {'staged': 0}}, timeout=10), {'pause': 700}, {'uncaption': True}])
+           keys('@git_unstage_all'), wait({'git': {'staged': 0}}, timeout=10), {'pause': 700}, cap('More ways', 'Stage by Pattern (+) and Unstage by Pattern (−), Commit with Options for signing, sign-off or another author, Edit Staged Version on a staged file'),
+           {'pause': 2000}, {'uncaption': True}])
 
 
 E['git_branches'] = dict(
-    title='Branches', order=32, duration=60, chapter='git', needs={'git': True},
+    title='Branches', order=34, duration=60, chapter='git', needs={'git': True},
     summary='Create a branch, check out another, and merge one into the current branch; every sheet shows its git command.',
     covers={'anchors': ['toolbar.git.branch', 'git.sheet.command'],
             'commands': ['git_rename_branch', 'git_delete_branch', 'git_set_upstream', 'git_unset_upstream', 'git_new_tag']},
@@ -743,7 +766,7 @@ E['git_branches'] = dict(
            wait({'git': {'head_subject': 'Merge feature/maps into main'}}, timeout=20), {'pause': 1200}, {'uncaption': True}])
 
 E['git_sync'] = dict(
-    title='Fetch, pull and push', order=33, duration=45, chapter='git', needs={'git': True},
+    title='Fetch, pull and push', order=35, duration=45, chapter='git', needs={'git': True},
     summary='Send your commits to the remote and bring others in; progress shows below, with Cancel.',
     covers={'anchors': ['toolbar.git.push', 'toolbar.git.fetch', 'toolbar.git.pull', 'git.status'],
             'commands': ['git_fetch_options', 'git_pull_options', 'git_push_options', 'git_add_remote', 'git_clone', 'git_create', 'git_open',
@@ -758,7 +781,7 @@ E['git_sync'] = dict(
 
 
 E['git_stash'] = dict(
-    title='Putting work aside', order=34, duration=35, chapter='git', needs={'git': True, 'git_changes': True},
+    title='Putting work aside', order=36, duration=35, chapter='git', needs={'git': True, 'git_changes': True},
     summary='Stash uncommitted changes to get a clean working tree, and pop them back when you return.',
     covers={'anchors': ['git.refs'], 'commands': ['git_stash_options', 'git_clear_stashes']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
@@ -773,7 +796,7 @@ E['git_stash'] = dict(
 
 
 E['git_conflict'] = dict(
-    title='Resolving a conflict', order=35, duration=50, chapter='git', needs={'git': True, 'git_conflict': True},
+    title='Resolving a conflict', order=37, duration=50, chapter='git', needs={'git': True, 'git_conflict': True},
     summary='A merge stopped on a conflict: take one side in the merge editor, save, and commit the merge.',
     covers={'anchors': ['git.banner.operation', 'git.merge'], 'commands': ['git_skip', 'git_abort']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
@@ -781,9 +804,9 @@ E['git_conflict'] = dict(
            keys('@git_go_working_tree'), wait({'git': {'selected': 'changes'}}),
            cap('A merge stopped', 'Both branches changed the same line; the banner says what is going on'),
            hl('git.banner.operation', hold=1800),
-           cap('The merge editor', 'Each conflict with both sides; take one, both, or write the result'),
+           cap('The merge editor', 'Each conflict with both sides; take one, both, or write the result. What merged by itself is shown too, to overrule'),
            {'click': 'git.file.resolve[path=guide/cliffs.md]'}, wait({'anchor': 'git.merge'}, timeout=10), {'pause': 1200},
-           {'click': 'git.merge.take_theirs[1]'}, {'pause': 900},
+           {'click': 'git.merge.take_theirs[2]'}, {'pause': 900},
            cap('Save and stage', 'The file is written and marked resolved'),
            {'click': 'git.merge.save'}, wait({'git': {'conflicts': 0}}, timeout=15), {'pause': 900},
            cap('Commit the merge', 'The message git prepared is in the box; the button finishes the merge'),
@@ -791,7 +814,7 @@ E['git_conflict'] = dict(
            {'pause': 900}, {'uncaption': True}])
 
 E['git_rewrite'] = dict(
-    title='Fixing up commits', order=36, duration=55, chapter='git', needs={'git': True, 'git_local_commits': True},
+    title='Fixing up commits', order=38, duration=55, chapter='git', needs={'git': True, 'git_local_commits': True},
     summary='Squash a commit into its parent, edit messages, move, drop, revert, cherry-pick and reset.',
     covers={'anchors': ['git.history'],
             'commands': ['git_edit_message', 'git_edit_contents', 'git_squash_selected', 'git_fixup_selected', 'git_drop', 'git_move_up',
@@ -814,7 +837,7 @@ E['git_rewrite'] = dict(
 
 
 E['git_planner'] = dict(
-    title='Planning a rebase', order=37, duration=35, chapter='git', needs={'git': True, 'git_local_commits': True},
+    title='Planning a rebase', order=39, duration=35, chapter='git', needs={'git': True, 'git_local_commits': True},
     summary='Rebase onto another branch, or plan one: reorder, reword, edit, squash, fix up, drop and pause, then Start.',
     covers={'anchors': ['git.planner'], 'commands': ['git_rebase_interactive', 'git_rebase']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
@@ -831,7 +854,7 @@ E['git_planner'] = dict(
 
 
 E['git_search'] = dict(
-    title='Searching history', order=38, duration=45, chapter='git', needs={'git': True},
+    title='Searching history', order=40, duration=45, chapter='git', needs={'git': True},
     summary='Narrow the History list with words and fields: author:, path:, file:, text:, after: and more; Esc brings the graph back.',
     covers={'anchors': ['git.search'], 'commands': ['git_search', 'git_save_query']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
@@ -852,6 +875,136 @@ E['git_search'] = dict(
            keys('Escape'), wait({'git': {'search_active': False}}), {'pause': 900}, {'uncaption': True}])
 
 
+E['git_blame'] = dict(
+    title='Who changed this line', order=41, duration=35, chapter='git', needs={'git': True},
+    summary='Blame shows, for every line of a file, the commit that last changed it; from there, the commit, the line\'s history, or blame before that change.',
+    covers={'anchors': ['git.blame'], 'commands': ['git_blame', 'git_file_history']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide'}}, timeout=20),
+           keys('@git_go_head'), wait({'git': {'page': 'commit'}}),
+           cap('Blame', 'Each line with the commit that last changed it; the strip\'s color says how long ago'),
+           {'click': 'git.file.blame[path=guide/cliffs.md]'}, wait({'anchor': 'git.blame'}, timeout=10),
+           wait({'git': {'blame_lines': 5}}, timeout=15), hl('git.blame', hold=2200),
+           cap('Dig deeper', 'A line\'s menu goes to its commit, its history, or blame before that change, past a reformatting'),
+           {'pause': 2200}, {'uncaption': True}])
+
+
+E['git_tree'] = dict(
+    title='Every file of a commit', order=42, duration=35, chapter='git', needs={'git': True},
+    summary='All Files shows the whole tree as of a commit: read a file as it was, save a copy, compare it with now, or restore it.',
+    covers={'anchors': ['git.tree'], 'commands': ['git_tree_at_commit']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide'}}, timeout=20),
+           keys('@git_go_head'), wait({'git': {'page': 'commit'}}),
+           cap('All Files', 'The whole tree as of this commit; what the commit changed keeps its letter'),
+           {'click': 'git.commit.all_files'}, wait({'anchor': 'git.tree'}, timeout=10),
+           wait({'anchor': 'git.tree.row[path=guide]'}, timeout=10), {'click': 'git.tree.row[path=guide]'},
+           wait({'anchor': 'git.tree.row[path=guide/harbour.md]'}, timeout=10), {'click': 'git.tree.row[path=guide/harbour.md]'},
+           {'pause': 1800},
+           cap('A file as it was', 'Its menu opens this version, saves a copy, compares it with the working tree or restores it'),
+           hl('git.tree', hold=2000), {'uncaption': True}])
+
+
+E['git_more'] = dict(
+    title='Worktrees, patches and settings', order=43, duration=45, chapter='git', needs={'git': True},
+    summary='Another branch checked out in its own folder; patches made and applied; submodules, LFS, your own commands, and the repository\'s settings.',
+    covers={'anchors': ['git.refs'],
+            'commands': ['git_new_worktree', 'git_prune_worktrees', 'git_add_submodule', 'git_update_submodules', 'git_create_patch', 'git_copy_patch',
+                         'git_apply_patch', 'git_lfs_track', 'git_lfs_patterns', 'git_lfs_fetch', 'git_custom_commands', 'git_repo_settings']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide'}}, timeout=20),
+           cap('A worktree', 'Another branch checked out in a folder of its own, beside the repository, sharing its history'),
+           keys('@git_new_worktree'), wait({'sheet': 'git-new-worktree'}, timeout=10), wait({'text_focus': True}),
+           {'type': 'tour'}, {'pause': 900}, {'click': 'git.sheet.ok'},
+           wait({'anchor': 'git.worktree[name=field-guide-tour]'}, timeout=20), hl('git.refs', hold=1800),
+           cap('Patches', 'Any commit, file or set of changes can be saved or copied as a patch; Apply Patch takes one from a file or the clipboard'),
+           {'pause': 2200},
+           cap('Repository Settings', 'Git\'s common settings, each with where its value comes from, for this repository or for you'),
+           keys('@git_repo_settings'), wait({'sheet': 'git-repo-settings'}, timeout=10), {'pause': 2200},
+           {'click': 'git.sheet.done'}, wait({'sheet': None}), {'uncaption': True}])
+
+
+E['git_from_files'] = dict(
+    title='Git from the file panes', order=44, duration=40, chapter='git', needs={'git': True},
+    summary='Show in Git, File History and Blame on a file in a pane open the Git view on the right page; .patch files apply from there too.',
+    covers={'anchors': ['git.blame'], 'commands': ['git_show_in_git', 'git_files_history', 'git_files_blame', 'git_files_apply_patch']},
+    steps=[tabs('{home}/projects/field-guide/guide', '{home}/projects'), {'chapter': 'Git'},
+           cap('File History from a pane', 'The commits that changed the file under the cursor'),
+           {'cursor': {'side': 'left', 'name': 'harbour.md'}}, {'pause': 600},
+           keys('@git_files_history'), wait({'git': {'mode': True, 'repo': 'field-guide', 'search_count': 2}}, timeout=20), {'pause': 1500},
+           cap('Back, and Blame', 'The same key goes back to the panes; Blame shows who changed each line of the file'),
+           keys('@show_git'), wait({'git': {'mode': False}}), {'cursor': {'side': 'left', 'name': 'cliffs.md'}}, {'pause': 500},
+           keys('@git_files_blame'), wait({'git': {'mode': True, 'blame_lines': 5}}, timeout=20), hl('git.blame', hold=1800),
+           cap('Show in Git', 'Opens the repository; on a .patch or .diff file, Apply as Patch in Git applies it'),
+           keys('@show_git'), wait({'git': {'mode': False}}), {'pause': 900}, {'uncaption': True}])
+
+
+E['git_workflow'] = dict(
+    title='Branch workflows', order=45, duration=40, chapter='git', needs={'git': True},
+    summary='Set up main and develop with prefixes for features, releases and hotfixes, then start and finish branches the way the scheme says.',
+    covers={'anchors': ['git.refs'], 'commands': ['git_flow_setup', 'git_flow_start', 'git_flow_finish', 'git_flow_publish', 'git_flow_rebase']},
+    steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
+           keys('@show_git'), wait({'git': {'mode': True, 'repo': 'field-guide', 'branch': 'main'}}, timeout=20),
+           cap('Set up the workflow', 'main for releases, develop for work in progress, and a prefix for each kind of branch'),
+           keys('@git_flow_setup'), wait({'sheet': 'git-workflow-setup'}, timeout=10), {'pause': 1500}, {'click': 'git.sheet.ok'}, wait({'sheet': None}),
+           wait({'git': {'workflow': True}}, timeout=10),
+           {'pause': 900},
+           cap('Start a feature', 'It begins on develop, named with the feature prefix'),
+           keys('@git_flow_start'), wait({'sheet': 'git-workflow-start'}, timeout=10), wait({'text_focus': True}), {'type': 'tides'},
+           {'click': 'git.sheet.ok'}, wait({'git': {'branch': 'feature/tides'}}, timeout=20), {'pause': 900},
+           cap('Finish it', 'Merged into develop and deleted; each step can be left out, and every command is shown first'),
+           keys('@git_flow_finish'), wait({'sheet': 'git-workflow-finish'}, timeout=10), {'pause': 1800}, {'click': 'git.sheet.ok'},
+           wait({'git': {'branch': 'develop'}}, timeout=20), hl('git.refs', hold=1500), {'uncaption': True}])
+
+
+E['git_cli'] = dict(
+    title='Git from a terminal', order=46, duration=40, chapter='git', needs={'git': True, 'git_mergetool': True},
+    summary='fc git shows a repository, a file\'s history, a blame or a search; fc git mergetool makes File Commander git\'s merge tool.',
+    covers={'anchors': ['git.merge'], 'commands': []},
+    steps=[tabs('{home}/projects', '{home}/projects'), {'chapter': 'Git'},
+           cap('fc git log', 'In a terminal, fc git log guide/harbour.md shows that file\'s history here'),
+           {'fc_git': {'action': 'log', 'path': '{home}/projects/field-guide/guide/harbour.md', 'cwd': '{home}/projects/field-guide'}},
+           wait({'git': {'mode': True, 'repo': 'field-guide', 'search_count': 2}}, timeout=20), {'pause': 1500},
+           cap('fc git mergetool', 'With merge.tool set to fc, git mergetool opens each conflict in the merge editor and waits for Save'),
+           {'fc_git': {'action': 'mergetool', 'base': '{home}/projects/field-guide/.merge/base.md', 'ours': '{home}/projects/field-guide/.merge/local.md',
+                       'theirs': '{home}/projects/field-guide/.merge/remote.md', 'merged': '{home}/projects/field-guide/.merge/merged.md',
+                       'result': '{home}/projects/field-guide/.merge/result', 'cwd': '{home}/projects/field-guide'}},
+           wait({'anchor': 'git.merge'}, timeout=20), wait({'anchor': 'git.merge.take_theirs[1]'}, timeout=10), {'pause': 1200},
+           {'click': 'git.merge.take_theirs[1]'}, {'pause': 900}, {'click': 'git.merge.save'},
+           wait({'file': {'path': '{home}/projects/field-guide/.merge/merged.md', 'contains': 'eight in summer'}}, timeout=10),
+           wait({'file': {'path': '{home}/projects/field-guide/.merge/result', 'contains': 'saved'}}, timeout=10),
+           cap('Saved', 'git learns the file is merged; Settings › Git sets File Commander up as the merge tool'), {'pause': 1500}, {'uncaption': True}])
+
+
+E['git_ssh'] = dict(
+    title='A repository on a server', order=47, duration=30, chapter='git', needs={'git': True, 'git_ssh': True},
+    summary='A folder on an SSH host opens in Git like a local one: git runs there through the pane\'s connection, and the view polls for changes.',
+    covers={'anchors': ['git.history'], 'commands': []},
+    steps=[tabs('{home}/projects', '{home}/projects'), {'chapter': 'Git'},
+           cap('A repository on a server', 'Show Git on a pane that is on an SSH host runs git there, through the same connection'),
+           {'fc_git': {'action': 'show', 'path': 'ssh://demo{home}/projects/field-guide', 'cwd': '{home}'}},
+           wait({'git': {'mode': True, 'repo': 'field-guide', 'branch': 'main'}}, timeout=30),
+           wait({'git': {'head_subject': 'Warn about the steep stretch'}}, timeout=30), hl('git.history', hold=2000),
+           cap('The same view', 'History, staging, commits, branches and undo work as they do here; the view looks for changes every few seconds'),
+           {'pause': 2200}, {'uncaption': True}])
+
+
+E['git_editor'] = dict(
+    title='Git from the Editor', order=48, duration=40, chapter='git', needs={'git': True, 'editor': True},
+    summary='The Editor\'s Git menu shows blame, the history of the file or of the cursor\'s line, and the file\'s changes in the Git view.',
+    covers={'anchors': ['git.history'], 'commands': ['git_editor_blame', 'git_editor_history', 'git_editor_line_history', 'git_editor_changes']},
+    steps=[tabs('{home}/projects/field-guide/guide', '{home}/projects'), {'chapter': 'Git'},
+           cap('Git from the Editor', 'A file opened from a pane in the Editor'),
+           {'cursor': {'side': 'left', 'name': 'harbour.md'}}, keys('@open_in_editor'),
+           wait({'editor': {'running': True}}, timeout=25), wait({'editor': {'contains': 'Harbour walk'}}, timeout=25),
+           {'editor_keys': ['Down', 'Down']}, {'pause': 900},
+           cap('History of This Line', 'The Git menu: the commits that changed the line the cursor is on'),
+           keys('@git_editor_line_history'), wait({'git': {'mode': True, 'repo': 'field-guide', 'search_count': 2}}, timeout=25),
+           hl('git.history', hold=1800),
+           cap('Blame This File', 'And who changed each line, at the cursor\'s line'),
+           keys('@git_editor_blame'), wait({'git': {'blame_lines': 3}}, timeout=25), {'pause': 1500}, {'uncaption': True}])
+
+
 def main():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
@@ -861,9 +1014,6 @@ def main():
         if path.name != 'chapters.json':
             path.unlink()
     for id, body in E.items():
-        # Keep existing chapters together after the new Compose lesson.
-        if id != 'editor_compose' and body.get('order', 0) >= 24:
-            body = {**body, 'order': body['order'] + 1}
         script = with_presentations({'id': id, **body}, narration=NARRATION,
                                     speech_transform=lambda text: spoken(re.sub(r'\bFC\b', 'File Commander', text)))
         (OUT / f'{id}.json').write_text(json.dumps(script, indent=2, ensure_ascii=False) + '\n')

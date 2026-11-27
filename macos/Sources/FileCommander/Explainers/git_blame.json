@@ -1,0 +1,128 @@
+{
+  "id": "git_blame",
+  "title": "Who changed this line",
+  "order": 41,
+  "duration": 35,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Blame shows, for every line of a file, the commit that last changed it; from there, the commit, the line's history, or blame before that change.",
+  "covers": {
+    "anchors": [
+      "git.blame"
+    ],
+    "commands": [
+      "git_blame",
+      "git_file_history"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_blame.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_blame.introduction",
+        "title": "Who changed this line",
+        "narration": "Blame shows, for every line of a file, the commit that last changed it; from there, the commit, the line's history, or blame before that change.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_blame.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_blame.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide"
+        }
+      },
+      "timeout": 20,
+      "id": "git_blame.a-4eee0c8302-1"
+    },
+    {
+      "keys": [
+        "@git_go_head"
+      ],
+      "id": "git_blame.a-fbe727fdff-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "page": "commit"
+        }
+      },
+      "id": "git_blame.a-9d78adefa0-1"
+    },
+    {
+      "caption": "Blame",
+      "sub": "Each line with the commit that last changed it; the strip's color says how long ago",
+      "id": "git_blame.a-eee5c95b78-1",
+      "presentation": {
+        "id": "git_blame.blame",
+        "title": "Blame",
+        "narration": "Blame. Each line with the commit that last changed it; the strip's color says how long ago.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.file.blame[path=guide/cliffs.md]",
+      "id": "git_blame.a-b932d8be1b-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.blame"
+      },
+      "timeout": 10,
+      "id": "git_blame.a-8ab61bb999-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "blame_lines": 5
+        }
+      },
+      "timeout": 15,
+      "id": "git_blame.a-602bdf5652-1"
+    },
+    {
+      "highlight": "git.blame",
+      "hold": 2200,
+      "id": "git_blame.a-1c9bb0e300-1"
+    },
+    {
+      "caption": "Dig deeper",
+      "sub": "A line's menu goes to its commit, its history, or blame before that change, past a reformatting",
+      "id": "git_blame.a-d44e120a33-1",
+      "presentation": {
+        "id": "git_blame.dig-deeper",
+        "title": "Dig deeper",
+        "narration": "Dig deeper. A line's menu goes to its commit, its history, or blame before that change, past a reformatting.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 2200,
+      "id": "git_blame.a-1255e084a1-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_blame.a-4df2c52c18-1"
+    }
+  ]
+}

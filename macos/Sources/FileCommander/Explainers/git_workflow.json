@@ -1,0 +1,216 @@
+{
+  "id": "git_workflow",
+  "title": "Branch workflows",
+  "order": 45,
+  "duration": 40,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Set up main and develop with prefixes for features, releases and hotfixes, then start and finish branches the way the scheme says.",
+  "covers": {
+    "anchors": [
+      "git.refs"
+    ],
+    "commands": [
+      "git_flow_setup",
+      "git_flow_start",
+      "git_flow_finish",
+      "git_flow_publish",
+      "git_flow_rebase"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_workflow.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_workflow.introduction",
+        "title": "Branch workflows",
+        "narration": "Set up main and develop with prefixes for features, releases and hotfixes, then start and finish branches the way the scheme says.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_workflow.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_workflow.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "branch": "main"
+        }
+      },
+      "timeout": 20,
+      "id": "git_workflow.a-536aef07ee-1"
+    },
+    {
+      "caption": "Set up the workflow",
+      "sub": "main for releases, develop for work in progress, and a prefix for each kind of branch",
+      "id": "git_workflow.a-6d54a50449-1",
+      "presentation": {
+        "id": "git_workflow.set-up-the-workflow",
+        "title": "Set up the workflow",
+        "narration": "Set up the workflow. main for releases, develop for work in progress, and a prefix for each kind of branch.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_flow_setup"
+      ],
+      "id": "git_workflow.a-e3e93a536e-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-workflow-setup"
+      },
+      "timeout": 10,
+      "id": "git_workflow.a-a3fc3464dc-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_workflow.a-c25a6c3880-1"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_workflow.a-e85da3d499-1"
+    },
+    {
+      "wait": {
+        "sheet": null
+      },
+      "id": "git_workflow.a-0f1fbb49b0-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "workflow": true
+        }
+      },
+      "timeout": 10,
+      "id": "git_workflow.a-324d1b3e09-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_workflow.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "Start a feature",
+      "sub": "It begins on develop, named with the feature prefix",
+      "id": "git_workflow.a-464c8415ce-1",
+      "presentation": {
+        "id": "git_workflow.start-a-feature",
+        "title": "Start a feature",
+        "narration": "Start a feature. It begins on develop, named with the feature prefix.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_flow_start"
+      ],
+      "id": "git_workflow.a-3bb154e256-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-workflow-start"
+      },
+      "timeout": 10,
+      "id": "git_workflow.a-4b28cdc5e1-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "id": "git_workflow.a-0be37b237d-1"
+    },
+    {
+      "type": "tides",
+      "id": "git_workflow.a-8fc5cc4376-1"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_workflow.a-e85da3d499-2"
+    },
+    {
+      "wait": {
+        "git": {
+          "branch": "feature/tides"
+        }
+      },
+      "timeout": 20,
+      "id": "git_workflow.a-40d0c234d1-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_workflow.a-aec4a9cde4-2"
+    },
+    {
+      "caption": "Finish it",
+      "sub": "Merged into develop and deleted; each step can be left out, and every command is shown first",
+      "id": "git_workflow.a-e8b319f8e4-1",
+      "presentation": {
+        "id": "git_workflow.finish-it",
+        "title": "Finish it",
+        "narration": "Finish it. Merged into develop and deleted; each step can be left out, and every command is shown first.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_flow_finish"
+      ],
+      "id": "git_workflow.a-24617fe265-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-workflow-finish"
+      },
+      "timeout": 10,
+      "id": "git_workflow.a-9a59dff1fb-1"
+    },
+    {
+      "pause": 1800,
+      "id": "git_workflow.a-85c632065e-1"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_workflow.a-e85da3d499-3"
+    },
+    {
+      "wait": {
+        "git": {
+          "branch": "develop"
+        }
+      },
+      "timeout": 20,
+      "id": "git_workflow.a-6b7ccfe613-1"
+    },
+    {
+      "highlight": "git.refs",
+      "hold": 1500,
+      "id": "git_workflow.a-2a2e30851f-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_workflow.a-4df2c52c18-1"
+    }
+  ]
+}

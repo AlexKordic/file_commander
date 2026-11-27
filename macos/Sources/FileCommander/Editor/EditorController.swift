@@ -62,6 +62,17 @@ final class EditorController {
   /// The editor is showing.
   var running: Bool { shown }
 
+  /// The cursor's line in the active buffer, from Fresh's status bar ("Ln 54, Col 61"); nil when it isn't shown.
+  var cursorLine: Int? {
+    guard showingNative, let segments = native.store.statusBar?.segments else { return nil }
+    for segment in segments {
+      let text = segment.text.trimmingCharacters(in: .whitespaces)
+      guard text.hasPrefix("Ln "), let comma = text.firstIndex(of: ",") else { continue }
+      if let line = Int(text[text.index(text.startIndex, offsetBy: 3)..<comma]) { return line }
+    }
+    return nil
+  }
+
   /// Shown natively rather than in a terminal view.
   var isNative: Bool { showingNative }
 

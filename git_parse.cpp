@@ -576,19 +576,20 @@ std::vector<WorktreeRecord> parse_worktrees(std::string_view z) {
 
 // --- stashes
 
-const char* const kStashFormat = "%gd%x00%H%x00%ct%x00%gs";
+const char* const kStashFormat = "%gd%x00%H%x00%ct%x00%gs%x00%P";
 
 std::vector<StashRecord> parse_stashes(std::string_view text) {
   std::vector<StashRecord> out;
   for (auto line : split(text, '\n')) {
     auto f = split(line, '\0');
     if (f.size() < 3) continue;
-    while (f.size() < 4) f.push_back({});
+    while (f.size() < 5) f.push_back({});
     StashRecord record;
     record.name    = std::string(f[0]);
     record.oid     = std::string(f[1]);
     record.time    = number_or(f[2]);
     record.subject = std::string(f[3]);
+    record.base    = std::string(f[4].substr(0, f[4].find(' ')));
     out.push_back(std::move(record));
   }
   return out;

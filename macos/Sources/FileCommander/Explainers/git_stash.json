@@ -1,7 +1,7 @@
 {
   "id": "git_stash",
   "title": "Putting work aside",
-  "order": 35,
+  "order": 36,
   "duration": 35,
   "chapter": "git",
   "needs": {

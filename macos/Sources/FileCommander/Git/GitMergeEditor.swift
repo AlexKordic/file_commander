@@ -39,6 +39,7 @@ extension GitController {
 
   /// The two sides of a conflict by name (spec 13.2): what you are on or building, and what comes in.
   var sideNames: (ours: String, theirs: String) {
+    if mergeTool != nil { return ("local", "remote") }
     let current = repo.branch.isEmpty ? String(repo.headOID.prefix(7)) : repo.branch
     func name(of oid: String) -> String {
       guard !oid.isEmpty else { return "" }
@@ -145,7 +146,8 @@ struct GitMergeEditor: View {
             ScrollView {
               LazyVStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                  if block.conflict {
+                  if block.conflict || !block.side.isEmpty {
+                    // A conflict, or a change that merged by itself and can be overruled the same way.
                     GitMergeBlockView(block: block, index: index, showBase: showBase, current: current == index, state: $state, sides: sides)
                       .id(index)
                       .onTapGesture { current = index }
@@ -224,7 +226,8 @@ struct GitMergeEditor: View {
     current = by > 0 ? (pool.first { $0 > at } ?? pool.first) : (pool.last { $0 < at } ?? pool.last)
   }
 
-  private func leave() { app.git.mergePath = nil }
+  /// Back to the changes: the editor stays pinned in its tab with its work.
+  private func leave() { app.git.detailTab = .selection }
 
   private func cancel() {
     if !state.choices.isEmpty {
@@ -237,7 +240,9 @@ struct GitMergeEditor: View {
     }
     app.git.setMergeState(path, nil)
     state = GitMergeState()
+    app.git.finishMergeTool("cancelled")
     app.git.mergePath = nil
+    app.git.detailTab = .selection
   }
 
   private func save(_ blocks: [GitConflictBlock], stage: Bool) {
@@ -253,7 +258,7 @@ struct GitMergeEditor: View {
     let sides = app.git.sideNames
     var text = ""
     for (index, block) in blocks.enumerated() {
-      guard block.conflict else { text += block.text; continue }
+      guard block.conflict else { text += state.choices[index] ?? block.text; continue }
       if var choice = state.choices[index] {
         // git.trim_on_merge_save: trailing spaces go from lines that were typed.
         if app.preferences.git.trimOnMergeSave && state.edited.contains(index) {
@@ -267,7 +272,7 @@ struct GitMergeEditor: View {
     }
     app.git.setMergeState(path, nil)
     state = GitMergeState()
-    app.git.saveResolution(path, text: text, stage: stage && left == 0)
+    app.git.saveResolution(path, text: text, stage: stage && left == 0, resolved: left == 0)
   }
 }
 
@@ -309,7 +314,9 @@ struct GitMergeBlockView: View {
   var body: some View {
     let font = app.theme.nsFont("git.diff.text")
     let lineHeight = ceil(font.ascender - font.descender + font.leading) + 1
-    let choice = state.choices[index]
+    // A change that merged by itself starts as git merged it.
+    let merged = !block.conflict
+    let choice = state.choices[index] ?? (merged ? block.text : nil)
     let lines = max(GitMergeBlockView.count(block.ours), GitMergeBlockView.count(block.theirs), GitMergeBlockView.count(choice ?? ""), 1)
     let height = CGFloat(lines) * lineHeight + 12
     VStack(alignment: .leading, spacing: 4) {
@@ -334,21 +341,36 @@ struct GitMergeBlockView: View {
         Button("Take Neither") { set("") }
         Button("Take Right") { set(block.theirs) }.help("⌥→")
           .explainerAnchor("git.merge.take_theirs[\(index)]") { set(block.theirs) }
-        if choice != nil { Button("Unresolve") { state.choices[index] = nil; state.edited.remove(index) } }
+        if merged {
+          if state.choices[index] != nil { Button("As Merged") { state.choices[index] = nil; state.edited.remove(index) } }
+        } else if choice != nil {
+          Button("Unresolve") { state.choices[index] = nil; state.edited.remove(index) }
+        }
         Spacer()
         if state.edited.contains(index) { Label("Edited by hand", systemImage: "pencil").font(.caption).foregroundStyle(.secondary) }
-        Text(choice == nil ? "Unresolved" : "Resolved").font(.caption).foregroundStyle(choice == nil ? Color.orange : Color.green)
+        if merged {
+          Text(block.side == "both" ? "Both sides made this change" : "Merged from \(block.side == "ours" ? sides.ours : sides.theirs)")
+            .font(.caption).foregroundStyle(.secondary)
+        } else {
+          Text(choice == nil ? "Unresolved" : "Resolved").font(.caption).foregroundStyle(choice == nil ? Color.orange : Color.green)
+        }
       }
       .controlSize(.small)
     }
     .padding(8)
-    .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(current ? 0.06 : 0)))
-    .overlay(RoundedRectangle(cornerRadius: 6).stroke(choice == nil ? Color.orange : Color.green.opacity(0.6), lineWidth: current ? 2 : 1))
+    .background(RoundedRectangle(cornerRadius: 6).fill(merged ? mergedTint.opacity(0.35) : Color.accentColor.opacity(current ? 0.06 : 0)))
+    .overlay(RoundedRectangle(cornerRadius: 6).stroke(merged ? Color.secondary.opacity(0.35) : choice == nil ? Color.orange : Color.green.opacity(0.6),
+                                                       lineWidth: current ? 2 : 1))
   }
 
   private func set(_ text: String) {
     state.choices[index] = text
     state.edited.remove(index)
+  }
+
+  /// A merged-by-itself change is tinted lightly in the color of the side it came from (spec 13.3).
+  private var mergedTint: Color {
+    block.side == "ours" ? app.theme.color("git.diff.removed.line") : block.side == "theirs" ? app.theme.color("git.diff.added.line") : Color.secondary.opacity(0.15)
   }
 
   static func count(_ text: String) -> Int {

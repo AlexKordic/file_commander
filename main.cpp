@@ -3,6 +3,7 @@
 #include "scripting.hpp"
 #include "ui_dispatcher.hpp"
 #include "shutdown_signal.hpp"
+#include "fc_git_cli.hpp"
 
 #include <ftxui/component/loop.hpp>
 
@@ -53,6 +54,9 @@ class LogAdapter {
 void set_console_size(int width, int height) { std::cout << "\e[8;" << height << ";" << width << "t"; }
 
 int main(int argc, char** argv) {
+  // fc git …: hands the request to the File Commander app (spec 17.7).
+  if (argc > 1 && std::string(argv[1]) == "git") return fc_git_cli::run(argc, argv);
+
   // For debugging
   // set_console_size(140, 60);
   // -------------

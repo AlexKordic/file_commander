@@ -107,6 +107,14 @@ struct GitSettings: View {
         Stepper("Keep \(app.preferences.git.undoEntries) undo entries", value: $app.preferences.git.undoEntries, in: 10...2000, step: 10)
         Toggle("Remove trailing spaces when the merge editor saves", isOn: $app.preferences.git.trimOnMergeSave)
       }
+      Section("From a terminal") {
+        Text("fc git [path], fc git log <file>, fc git blame <file>:<line> and fc git search <query> show the Git view; fc git mergetool makes the merge editor git's merge tool.")
+          .font(.callout).foregroundStyle(.secondary)
+        Button("Use File Commander as Git's Merge Tool") {
+          // Writes merge.tool and mergetool.fc.cmd to your git configuration (spec 17.7).
+          if let problem = app.git.installMergeTool() { app.flash(problem) } else { app.flash("git mergetool now opens File Commander's merge editor") }
+        }
+      }
     }
     .formStyle(.grouped)
     .onAppear {

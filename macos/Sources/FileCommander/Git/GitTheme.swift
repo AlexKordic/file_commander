@@ -30,6 +30,8 @@ extension Theme {
     f("git.composer.text", "Commit message"); c("git.composer.ruler", "Commit message guides"); c("git.composer.over_limit", "Subject past the guide")
     f("git.status_strip", "Status strip"); c("git.status_strip", "Status strip text")
     c("git.search.match", "Search matches")
+    for age in 1...8 { c("git.blame.age\(age)", age == 1 ? "Blame: the newest lines" : age == 8 ? "Blame: the oldest lines" : "Blame: age \(age)") }
+    c("git.blame.uncommitted", "Blame: lines not committed")
     return out
   }()
 
@@ -80,6 +82,16 @@ extension Theme {
     "git.composer.over_limit": ThemeColor("#FFD8A8", "#5A3A10"),
     "git.status_strip": ThemeColor("system:secondaryLabel"),
     "git.search.match": ThemeColor("#FFE58F", "#7A5C00"),
+    // Fresh to old: warm to cool, light to faint.
+    "git.blame.age1": ThemeColor("#F2994A", "#F2A65A"),
+    "git.blame.age2": ThemeColor("#F2B84A", "#D9A441"),
+    "git.blame.age3": ThemeColor("#E2C94F", "#B8A845"),
+    "git.blame.age4": ThemeColor("#A8C96A", "#8FAE5C"),
+    "git.blame.age5": ThemeColor("#6FB7A8", "#5E9D90"),
+    "git.blame.age6": ThemeColor("#7A9CC9", "#64819F"),
+    "git.blame.age7": ThemeColor("#9C9DB8", "#6E6F88"),
+    "git.blame.age8": ThemeColor("#C4C4CC", "#4A4A55"),
+    "git.blame.uncommitted": ThemeColor("#D64545", "#FF6B6B"),
   ]
 
   static let gitFonts: [String: ThemeFont] = [

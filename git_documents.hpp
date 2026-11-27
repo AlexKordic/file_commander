@@ -48,7 +48,9 @@ struct DiffRequest {
   std::string algorithm;         // Empty: as git is configured.
   bool        force = false;     // Compute even past the size limits.
   std::string key() const;
-  bool        working_tree() const { return kind == Kind::Unstaged || kind == Kind::Staged || kind == Kind::Untracked; }
+  bool        working_tree() const {
+    return kind == Kind::Unstaged || kind == Kind::Staged || kind == Kind::Untracked || (kind == Kind::Compare && commit.empty());
+  }
 };
 
 struct DiffDocument {
@@ -69,8 +71,11 @@ struct DiffLimits {
 // --- A conflicted file (spec 13.3): the three versions and the blocks git could not merge.
 struct ConflictBlock {
   bool        conflict = false;  // A common (merged) stretch, or a conflict.
-  std::string text;              // For common stretches.
+  std::string text;              // For common stretches: what the result has.
   std::string ours, base, theirs;
+  // A change that merged by itself (spec 13.3): "ours" or "theirs" changed it, or "both" the same way; empty for text
+  // neither side changed. The merge editor lets it be overruled.
+  std::string side;
 };
 struct ConflictDocument {
   bool                       loaded = false, failed = false, binary = false;
@@ -83,6 +88,13 @@ struct ConflictDocument {
 };
 // Reads stages 1, 2 and 3 of `path` and merges them again with diff3 markers, then splits the result into blocks.
 ConflictDocument make_conflict(struct GitContext& context, uint64_t repo, const std::string& work, const std::string& path);
+// The same from three files (fc git mergetool, spec 17.7): base, ours and theirs as given; `merged` is what is edited.
+ConflictDocument make_conflict_files(struct GitContext& context, uint64_t repo, const std::string& cwd, const std::string& base, const std::string& ours,
+                                     const std::string& theirs, const std::string& merged);
+// The merge in blocks from git's own diffs of base against each side, with the changes that merged by themselves told
+// apart (diff3's grouping). `conflicts` is how many git merge-file found: the blocks are kept only when they agree.
+std::vector<ConflictBlock> three_way_blocks(const std::string& base, const std::string& ours, const std::string& theirs, const std::string& base_ours_diff,
+                                            const std::string& base_theirs_diff);
 // Splits text with diff3 conflict markers into blocks.
 std::vector<ConflictBlock> parse_conflicts(std::string_view text);
 

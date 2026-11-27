@@ -172,9 +172,22 @@ final class GitMenus: NSObject, NSMenuDelegate {
       if ["switch_panel", "target_left", "target_right", "open_bookmarks", "add_bookmark", "find", "open_in_editor", "connect_ssh",
           "run_script", "names_to_clipboard", "paths_to_clipboard", "toggle_single_panel_mode", "edit_theme_colors",
           "git_undo", "git_redo"].contains(command.id) { continue }
+      if app.git.workflowHidden(command.id) { continue }
       if !lastScope.isEmpty && lastScope != command.scope { menu.addItem(.separator()) }
       lastScope = command.scope
       if let item = commandItem(command.id) { menu.addItem(item) }
+    }
+    if GitMenus.layout[index].title == "Repository" {
+      // The user's own commands (spec 17.6).
+      let custom = app.git.customMenuItems("palette", app.git.selectionContext)
+      if !custom.isEmpty {
+        menu.addItem(.separator())
+        let item = NSMenuItem(title: "Custom", action: nil, keyEquivalent: "")
+        let sub = NSMenu(title: "Custom")
+        for c in custom { sub.addItem(c) }
+        item.submenu = sub
+        menu.addItem(item)
+      }
     }
   }
 

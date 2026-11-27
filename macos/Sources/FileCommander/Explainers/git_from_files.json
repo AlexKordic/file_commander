@@ -1,0 +1,179 @@
+{
+  "id": "git_from_files",
+  "title": "Git from the file panes",
+  "order": 44,
+  "duration": 40,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Show in Git, File History and Blame on a file in a pane open the Git view on the right page; .patch files apply from there too.",
+  "covers": {
+    "anchors": [
+      "git.blame"
+    ],
+    "commands": [
+      "git_show_in_git",
+      "git_files_history",
+      "git_files_blame",
+      "git_files_apply_patch"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide/guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_from_files.a-20f88ddd20-1",
+      "presentation": {
+        "id": "git_from_files.introduction",
+        "title": "Git from the file panes",
+        "narration": "Show in Git, File History and Blame on a file in a pane open the Git view on the right page; .patch files apply from there too.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_from_files.a-e71c98b451-1"
+    },
+    {
+      "caption": "File History from a pane",
+      "sub": "The commits that changed the file under the cursor",
+      "id": "git_from_files.a-611910ac0b-1",
+      "presentation": {
+        "id": "git_from_files.file-history-from-a-pane",
+        "title": "File History from a pane",
+        "narration": "File History from a pane. The commits that changed the file under the cursor.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "cursor": {
+        "side": "left",
+        "name": "harbour.md"
+      },
+      "id": "git_from_files.a-a68f088961-1"
+    },
+    {
+      "pause": 600,
+      "id": "git_from_files.a-79e624f018-1"
+    },
+    {
+      "keys": [
+        "@git_files_history"
+      ],
+      "id": "git_from_files.a-340bbf271c-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "search_count": 2
+        }
+      },
+      "timeout": 20,
+      "id": "git_from_files.a-5302c06b28-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_from_files.a-c25a6c3880-1"
+    },
+    {
+      "caption": "Back, and Blame",
+      "sub": "The same key goes back to the panes; Blame shows who changed each line of the file",
+      "id": "git_from_files.a-b0034fbaa8-1",
+      "presentation": {
+        "id": "git_from_files.back-and-blame",
+        "title": "Back, and Blame",
+        "narration": "Back, and Blame. The same key goes back to the panes; Blame shows who changed each line of the file.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_from_files.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": false
+        }
+      },
+      "id": "git_from_files.a-5910765561-1"
+    },
+    {
+      "cursor": {
+        "side": "left",
+        "name": "cliffs.md"
+      },
+      "id": "git_from_files.a-deb77c5fff-1"
+    },
+    {
+      "pause": 500,
+      "id": "git_from_files.a-2df379c034-1"
+    },
+    {
+      "keys": [
+        "@git_files_blame"
+      ],
+      "id": "git_from_files.a-2fb77e08e0-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "blame_lines": 5
+        }
+      },
+      "timeout": 20,
+      "id": "git_from_files.a-9c2e1284b3-1"
+    },
+    {
+      "highlight": "git.blame",
+      "hold": 1800,
+      "id": "git_from_files.a-0433a1cf84-1"
+    },
+    {
+      "caption": "Show in Git",
+      "sub": "Opens the repository; on a .patch or .diff file, Apply as Patch in Git applies it",
+      "id": "git_from_files.a-985c629145-1",
+      "presentation": {
+        "id": "git_from_files.show-in-git",
+        "title": "Show in Git",
+        "narration": "Show in Git. Opens the repository; on a .patch or .diff file, Apply as Patch in Git applies it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_from_files.a-7d1a9c4c99-2"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": false
+        }
+      },
+      "id": "git_from_files.a-5910765561-2"
+    },
+    {
+      "pause": 900,
+      "id": "git_from_files.a-aec4a9cde4-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_from_files.a-4df2c52c18-1"
+    }
+  ]
+}

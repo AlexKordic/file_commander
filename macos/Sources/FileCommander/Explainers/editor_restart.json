@@ -1,7 +1,7 @@
 {
   "id": "editor_restart",
   "title": "Restart the editor",
-  "order": 22,
+  "order": 23,
   "duration": 35,
   "chapter": "editor",
   "needs": {

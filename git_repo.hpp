@@ -118,6 +118,8 @@ struct Operation {
 const char* operation_name(Operation::Kind kind);
 // Reads the marker files of the Git directory (the only Git internals we read).
 Operation read_operation(const RepoPaths& paths);
+// The same for a repository on an SSH host too (one call there).
+Operation read_operation(GitContext& context, const RepoPaths& paths, uint64_t repo);
 
 // --- The tables
 struct StatusTable {
@@ -155,6 +157,9 @@ struct HistoryOptions {
   bool                     first_parent = false;
   bool                     current_only = false;  // Only what HEAD reaches.
   std::vector<std::string> hidden;                // Refs (or patterns) left out of the graph.
+  // Folded merges (spec 5.3): a merge hides what came in through its other parents, except the merges in `unfolded`.
+  bool                     fold_merges = false;
+  std::set<std::string>    unfolded;
   bool                     operator==(const HistoryOptions&) const = default;
 };
 
@@ -193,6 +198,8 @@ class Repository : public std::enable_shared_from_this<Repository> {
   void file_changed(const std::string& path);
   // Called by the service's scheduler on the main thread when a debounced refresh is due.
   void run_due_refresh();
+  // A repository on an SSH host: schedules the next read of its state.
+  void poll();
   bool refresh_due(std::chrono::steady_clock::time_point now) const;
   std::chrono::steady_clock::time_point due_at() const;
 

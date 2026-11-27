@@ -91,8 +91,8 @@ extension GitController {
   }
 
   func markResolved(_ change: GitChange) {
-    let path = repo.path + "/" + change.path
-    if let text = try? String(contentsOfFile: path, encoding: .utf8), text.contains("\n<<<<<<< ") || text.hasPrefix("<<<<<<< ") {
+    if let data = workingFile(change.path).flatMap({ $0 }), let text = String(data: data, encoding: .utf8),
+       text.contains("\n<<<<<<< ") || text.hasPrefix("<<<<<<< ") {
       let alert = NSAlert()
       alert.messageText = "\(change.path) still has conflict markers"
       alert.informativeText = "Mark it as resolved anyway?"
@@ -109,8 +109,10 @@ extension GitController {
   }
 
   func openMergeEditor(_ path: String) {
+    if let session = mergeTool, session.merged == path { openMergeTool(session); return }
     engine.gitRequestConflict(activeTab, path: path)
     mergePath = path
+    detailTab = .merge
   }
 
   func conflict(_ path: String) -> GitConflict? {
@@ -119,9 +121,23 @@ extension GitController {
     return conflict.loaded || conflict.failed ? conflict : nil
   }
 
-  func saveResolution(_ path: String, text: String, stage: Bool) {
+  func saveResolution(_ path: String, text: String, stage: Bool, resolved: Bool = true) {
+    // fc git mergetool: the result goes to the merged file, and fc learns how it ended.
+    if let session = mergeTool, session.merged == path {
+      do {
+        try text.write(toFile: path, atomically: true, encoding: .utf8)
+        finishMergeTool(resolved ? "saved" : "unresolved")
+      } catch {
+        app?.flash("Can't write \(path)")
+        return
+      }
+      mergePath = nil
+      detailTab = .selection
+      return
+    }
     track(engine.gitSaveResolution(activeTab, path: path, text: text, stage: stage), stage ? "Saving and staging…" : "Saving…")
     mergePath = nil
+    detailTab = blameTarget != nil && detailTab == .blame ? .blame : .selection
   }
 
   // MARK: Revert, cherry-pick, reset (spec 12.4, 12.5)

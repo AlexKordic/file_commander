@@ -170,6 +170,10 @@ struct GitChangeButtons: View {
         Button("Stage") { git.stage([change]) }
           .explainerAnchor("git.file.stage[path=\(change.path)]") { git.stage([change]) }
       case .staged:
+        if !change.binary && change.status != "D" {
+          Button("Edit Staged Version") { git.editStaged(change.path) }
+            .help("Edit what is staged of this file; the file on disk stays as it is")
+        }
         if ["merge", "rebase", "cherry-pick", "revert"].contains(git.repo.operation) {
           Button("Mark as Unresolved") { git.markUnresolved(change) }
             .help("Puts the file back into conflict, with the markers")

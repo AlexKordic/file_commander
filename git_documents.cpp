@@ -72,7 +72,8 @@ GitCommand diff_command(const std::string& cwd, const DiffRequest& request, cons
   case DiffRequest::Kind::Compare:
     command.args.push_back("-M");
     command.args.push_back(request.base.empty() || request.base == "-" ? empty_tree(object_format) : request.base);
-    command.args.push_back(request.commit);
+    // Compare without a commit: the base against the working tree (spec 15.3, Compare with Working Tree).
+    if (!request.commit.empty() || request.kind == DiffRequest::Kind::Commit) command.args.push_back(request.commit);
     break;
   case DiffRequest::Kind::Staged:
     command.args.push_back("--cached");
@@ -123,23 +124,43 @@ DiffDocument untracked_document(const std::string& absolute, const std::string& 
   DiffDocument doc;
   doc.file.new_path = doc.file.old_path = path;
   doc.file.new_file = true;
-  std::ifstream in(absolute, std::ios::binary);
-  if (!in) {
-    doc.failed = true;
-    doc.error  = "The file can't be read";
-    return doc;
+  std::string data;
+  int64_t     size = 0;
+  if (is_on_host(absolute)) {
+    // On a host the file comes over the connection whole.
+    auto read = read_file(absolute);
+    if (!read) {
+      doc.failed = true;
+      doc.error  = "The file can't be read";
+      return doc;
+    }
+    data = std::move(*read);
+    size = int64_t(data.size());
+    if (size > limits.bytes && !force) {
+      doc.loaded    = true;
+      doc.too_large = true;
+      doc.note      = "new file, " + std::to_string(size) + " bytes";
+      return doc;
+    }
+  } else {
+    std::ifstream in(absolute, std::ios::binary);
+    if (!in) {
+      doc.failed = true;
+      doc.error  = "The file can't be read";
+      return doc;
+    }
+    in.seekg(0, std::ios::end);
+    size = int64_t(in.tellg());
+    in.seekg(0);
+    if (size > limits.bytes && !force) {
+      doc.loaded    = true;
+      doc.too_large = true;
+      doc.note      = "new file, " + std::to_string(size) + " bytes";
+      return doc;
+    }
+    data.assign(size_t(std::max<int64_t>(size, 0)), '\0');
+    in.read(data.data(), std::streamsize(data.size()));
   }
-  in.seekg(0, std::ios::end);
-  auto size = int64_t(in.tellg());
-  in.seekg(0);
-  if (size > limits.bytes && !force) {
-    doc.loaded    = true;
-    doc.too_large = true;
-    doc.note      = "new file, " + std::to_string(size) + " bytes";
-    return doc;
-  }
-  std::string data(size_t(std::max<int64_t>(size, 0)), '\0');
-  in.read(data.data(), std::streamsize(data.size()));
   if (data.find('\0', 0) != std::string::npos && data.find('\0') < 8000) {
     doc.loaded      = true;
     doc.binary      = true;
@@ -271,6 +292,122 @@ std::vector<ConflictBlock> parse_conflicts(std::string_view text) {
   return out;
 }
 
+namespace {
+// The lines of a text, each with its newline (the last may have none).
+std::vector<std::string> keep_lines(const std::string& text) {
+  std::vector<std::string> out;
+  size_t                   start = 0;
+  while (start < text.size()) {
+    auto end = text.find('\n', start);
+    if (end == std::string::npos) {
+      out.push_back(text.substr(start));
+      break;
+    }
+    out.push_back(text.substr(start, end - start + 1));
+    start = end + 1;
+  }
+  return out;
+}
+
+struct Change {
+  int base_start = 0, base_len = 0, new_start = 0, new_len = 0;
+  int side = 0;  // 0 ours, 1 theirs
+};
+
+// `git diff -U0` hunk headers: the base range each one replaces, and the new range.
+std::vector<Change> changes_of(const std::string& diff, int side) {
+  std::vector<Change> out;
+  for (const auto& line : split_lines(diff)) {
+    if (line.rfind("@@ -", 0) != 0) continue;
+    int a = 0, b = 1, c = 0, d = 1;
+    auto parse = [](const std::string& range, int& start, int& len) {
+      auto comma = range.find(',');
+      try {
+        start = std::stoi(range.substr(0, comma));
+        len   = comma == std::string::npos ? 1 : std::stoi(range.substr(comma + 1));
+      } catch (...) {}
+    };
+    auto minus = line.find(' ', 4);
+    auto plus  = line.find(' ', minus + 1);
+    if (minus == std::string::npos || plus == std::string::npos) continue;
+    parse(line.substr(4, minus - 4), a, b);
+    parse(line.substr(minus + 2, plus - minus - 2), c, d);
+    Change ch;
+    ch.base_start = b == 0 ? a : a - 1;  // A pure insertion goes after line a.
+    ch.base_len   = b;
+    ch.new_start  = d == 0 ? c : c - 1;
+    ch.new_len    = d;
+    ch.side       = side;
+    out.push_back(ch);
+  }
+  return out;
+}
+}  // namespace
+
+std::vector<ConflictBlock> three_way_blocks(const std::string& base_text, const std::string& ours_text, const std::string& theirs_text,
+                                            const std::string& base_ours_diff, const std::string& base_theirs_diff) {
+  const auto base = keep_lines(base_text), ours = keep_lines(ours_text), theirs = keep_lines(theirs_text);
+  auto       all  = changes_of(base_ours_diff, 0);
+  auto       more = changes_of(base_theirs_diff, 1);
+  all.insert(all.end(), more.begin(), more.end());
+  std::stable_sort(all.begin(), all.end(), [](const Change& x, const Change& y) { return x.base_start < y.base_start; });
+  auto join = [&](int from, int to) {
+    std::string s;
+    for (int i = std::max(0, from); i < std::min<int>(to, int(base.size())); ++i) s += base[size_t(i)];
+    return s;
+  };
+  std::vector<ConflictBlock> out;
+  auto common = [&](const std::string& text) {
+    if (text.empty()) return;
+    if (!out.empty() && !out.back().conflict && out.back().side.empty()) out.back().text += text;
+    else out.push_back(ConflictBlock{false, text, "", "", "", ""});
+  };
+  int    at = 0;
+  size_t i  = 0;
+  while (i < all.size()) {
+    // A region: the changes whose base ranges overlap (or meet at an insertion point).
+    int  start = all[i].base_start, end = all[i].base_start + all[i].base_len;
+    auto first = i++;
+    while (i < all.size() && (all[i].base_start < end || (all[i].base_start == end && (all[i].base_len == 0 || end == start)))) {
+      end = std::max(end, all[i].base_start + all[i].base_len);
+      ++i;
+    }
+    common(join(at, start));
+    // Each side's text for the region: base with that side's changes put in.
+    auto side_text = [&](int side) {
+      const auto& lines = side == 0 ? ours : theirs;
+      std::string s;
+      int         pos = start;
+      bool        any = false;
+      for (auto k = first; k < i; ++k) {
+        if (all[k].side != side) continue;
+        any = true;
+        s += join(pos, all[k].base_start);
+        for (int n = all[k].new_start; n < all[k].new_start + all[k].new_len && n < int(lines.size()); ++n) s += lines[size_t(n)];
+        pos = all[k].base_start + all[k].base_len;
+      }
+      s += join(pos, end);
+      return std::make_pair(any, s);
+    };
+    auto [changed_ours, o] = side_text(0);
+    auto [changed_theirs, th] = side_text(1);
+    ConflictBlock b;
+    b.base   = join(start, end);
+    b.ours   = o;
+    b.theirs = th;
+    if (changed_ours && changed_theirs && o != th) {
+      b.conflict = true;
+    } else {
+      b.side = changed_ours && changed_theirs ? "both" : changed_ours ? "ours" : "theirs";
+      b.text = changed_ours ? o : th;
+    }
+    out.push_back(std::move(b));
+    at = end;
+  }
+  common(join(at, int(base.size())));
+  return out;
+}
+
 ConflictDocument make_conflict(GitContext& context, uint64_t repo, const std::string& work, const std::string& path) {
   ConflictDocument doc;
   doc.path = path;
@@ -295,20 +432,36 @@ ConflictDocument make_conflict(GitContext& context, uint64_t repo, const std::st
     doc.loaded = true;
     return doc;
   }
-  // Merge the three versions again, with the base shown, into blocks.
-  std::string dir = "/tmp";
-  if (const char* tmp = std::getenv("TMPDIR")) dir = tmp;
+  // Merge the three versions again, with the base shown, into blocks. The versions go to a temporary folder where git
+  // runs: here, or the host's /tmp for a repository on an SSH host.
+  const auto host = split_host(work).host;
+  std::string dir = host.empty() ? std::string("/tmp") : std::string("/tmp");
+  if (const char* tmp = std::getenv("TMPDIR"); tmp && host.empty()) dir = tmp;
   std::string names[4];
   for (int stage = 1; stage <= 3; ++stage) {
     names[stage] = dir + "/fc-merge-" + std::to_string(::getpid()) + "-" + std::to_string(stage) + "-" + std::to_string(int64_t(now_seconds() * 1000));
-    std::ofstream out(names[stage], std::ios::binary);
-    out << stages[stage];
+    write_file(on_host(host, names[stage]), stages[stage]);
   }
   GitCommand merge;
   merge.cwd  = work;
   merge.args = {"merge-file", "-p", "--diff3", "-L", "ours", "-L", "base", "-L", "theirs", names[2], names[1], names[3]};
   auto r     = run_git(context, merge, repo, "conflict", false);
-  for (int stage = 1; stage <= 3; ++stage) ::unlink(names[stage].c_str());
+  // Git's own diffs of the base against each side, for the changes that merged by themselves.
+  std::string diffs[2];
+  for (int side = 0; side < 2; ++side) {
+    GitCommand diff;
+    diff.cwd  = work;
+    diff.args = {"diff", "--no-index", "--no-color", "--no-ext-diff", "-U0", names[1], names[side == 0 ? 2 : 3]};
+    diffs[side] = run_git(context, diff, repo, "conflict", false).out;
+  }
+  if (host.empty()) {
+    for (int stage = 1; stage <= 3; ++stage) ::unlink(names[stage].c_str());
+  } else {
+    std::string error;
+    std::vector<std::string> files;
+    for (int stage = 1; stage <= 3; ++stage) files.push_back(names[stage].substr(5));
+    remove_below(on_host(host, "/tmp"), files, error);
+  }
   // merge-file exits with the number of conflicts; a negative status is an error.
   if (!r.started || r.exit_code < 0 || r.exit_code > 127) {
     doc.failed = true;
@@ -316,13 +469,13 @@ ConflictDocument make_conflict(GitContext& context, uint64_t repo, const std::st
     return doc;
   }
   doc.blocks = parse_conflicts(r.out);
+  // The same merge with the changes that merged by themselves marked, when it finds the conflicts git found.
+  auto marked = three_way_blocks(stages[1], stages[2], stages[3], diffs[0], diffs[1]);
+  if (std::count_if(marked.begin(), marked.end(), [](const ConflictBlock& b) { return b.conflict; }) == r.exit_code) doc.blocks = std::move(marked);
   doc.loaded = true;
   // Was the file edited by hand since? Its markers say what is left; the text between conflicts says whether it moved.
-  std::ifstream in((boost::filesystem::path(work) / path).native(), std::ios::binary);
-  if (in) {
-    std::stringstream file;
-    file << in.rdbuf();
-    doc.file_blocks = parse_conflicts(file.str());
+  if (auto file = read_file(work + "/" + path)) {
+    doc.file_blocks = parse_conflicts(*file);
     auto shape      = [](const std::vector<ConflictBlock>& blocks) {
       std::string out;
       for (const auto& b : blocks) out += b.conflict ? std::string("\x01") : b.text;
@@ -331,6 +484,51 @@ ConflictDocument make_conflict(GitContext& context, uint64_t repo, const std::st
     doc.edited = shape(doc.file_blocks) != shape(doc.blocks);
     if (!doc.edited) doc.file_blocks.clear();
   }
+  return doc;
+}
+
+ConflictDocument make_conflict_files(GitContext& context, uint64_t repo, const std::string& cwd, const std::string& base, const std::string& ours,
+                                     const std::string& theirs, const std::string& merged) {
+  ConflictDocument doc;
+  doc.path = merged;
+  for (const auto* file : {&base, &ours, &theirs}) {
+    std::ifstream in(*file, std::ios::binary);
+    if (!in && !file->empty()) {
+      doc.failed = true;
+      doc.error  = "Can't read " + *file;
+      return doc;
+    }
+    std::string head(8000, '\0');
+    in.read(head.data(), std::streamsize(head.size()));
+    head.resize(size_t(in.gcount()));
+    if (head.find('\0') != std::string::npos) doc.binary = true;
+  }
+  if (doc.binary) {
+    doc.loaded = true;
+    return doc;
+  }
+  GitCommand merge;
+  merge.cwd  = cwd;
+  merge.args = {"merge-file", "-p", "--diff3", "-L", "ours", "-L", "base", "-L", "theirs", ours, base.empty() ? "/dev/null" : base, theirs};
+  auto r     = run_git(context, merge, repo, "mergetool", false);
+  if (r.exit_code < 0 || !r.started) {
+    doc.failed = true;
+    doc.error  = r.err.empty() ? "git merge-file failed" : r.err;
+    return doc;
+  }
+  doc.blocks = parse_conflicts(r.out);
+  // The changes that merged by themselves, marked, when the grouping finds the conflicts git found.
+  std::string diffs[2];
+  for (int side = 0; side < 2; ++side) {
+    GitCommand diff;
+    diff.cwd  = cwd;
+    diff.args = {"diff", "--no-index", "--no-color", "--no-ext-diff", "-U0", base.empty() ? "/dev/null" : base, side == 0 ? ours : theirs};
+    diffs[side] = run_git(context, diff, repo, "mergetool", false).out;
+  }
+  auto text = [](const std::string& file) { return file.empty() ? std::string() : read_file(file).value_or(std::string()); };
+  auto marked = three_way_blocks(text(base), text(ours), text(theirs), diffs[0], diffs[1]);
+  if (std::count_if(marked.begin(), marked.end(), [](const ConflictBlock& b) { return b.conflict; }) == r.exit_code) doc.blocks = std::move(marked);
+  doc.loaded = true;
   return doc;
 }
 

@@ -466,6 +466,12 @@ bool EditorManager::open_files_in_last_session(const std::vector<Filepath>& file
     return false;
   }
 
+  for (const auto &file : normalized) {
+    _opened.erase(std::remove(_opened.begin(), _opened.end(), file), _opened.end());
+    _opened.push_back(file);
+  }
+  if (_opened.size() > 200)
+    _opened.erase(_opened.begin(), _opened.begin() + long(_opened.size() - 200));
   std::map<std::string, std::vector<Filepath>> groups;
   for (auto &file : normalized)
     groups[Location::decode(file.native()).ssh].push_back(file);

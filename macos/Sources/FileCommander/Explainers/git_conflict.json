@@ -1,7 +1,7 @@
 {
   "id": "git_conflict",
   "title": "Resolving a conflict",
-  "order": 36,
+  "order": 37,
   "duration": 50,
   "chapter": "git",
   "needs": {
@@ -90,12 +90,12 @@
     },
     {
       "caption": "The merge editor",
-      "sub": "Each conflict with both sides; take one, both, or write the result",
-      "id": "git_conflict.a-c32d928f27-1",
+      "sub": "Each conflict with both sides; take one, both, or write the result. What merged by itself is shown too, to overrule",
+      "id": "git_conflict.a-3e3f5713b5-1",
       "presentation": {
         "id": "git_conflict.the-merge-editor",
         "title": "The merge editor",
-        "narration": "The merge editor. Each conflict with both sides; take one, both, or write the result.",
+        "narration": "The merge editor. Each conflict with both sides; take one, both, or write the result. What merged by itself is shown too, to overrule.",
         "trailing_hold": 0.35,
         "lead_in": 0.12
       }
@@ -116,8 +116,8 @@
       "id": "git_conflict.a-538d34278b-1"
     },
     {
-      "click": "git.merge.take_theirs[1]",
-      "id": "git_conflict.a-fb22cb5218-1"
+      "click": "git.merge.take_theirs[2]",
+      "id": "git_conflict.a-a91207671e-1"
     },
     {
       "pause": 900,

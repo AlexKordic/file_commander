@@ -1,0 +1,167 @@
+{
+  "id": "git_editor",
+  "title": "Git from the Editor",
+  "order": 48,
+  "duration": 40,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "editor": true
+  },
+  "summary": "The Editor's Git menu shows blame, the history of the file or of the cursor's line, and the file's changes in the Git view.",
+  "covers": {
+    "anchors": [
+      "git.history"
+    ],
+    "commands": [
+      "git_editor_blame",
+      "git_editor_history",
+      "git_editor_line_history",
+      "git_editor_changes"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide/guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_editor.a-20f88ddd20-1",
+      "presentation": {
+        "id": "git_editor.introduction",
+        "title": "Git from the Editor",
+        "narration": "The Editor's Git menu shows blame, the history of the file or of the cursor's line, and the file's changes in the Git view.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_editor.a-e71c98b451-1"
+    },
+    {
+      "caption": "Git from the Editor",
+      "sub": "A file opened from a pane in the Editor",
+      "id": "git_editor.a-b4afaf966d-1",
+      "presentation": {
+        "id": "git_editor.git-from-the-editor",
+        "title": "Git from the Editor",
+        "narration": "Git from the Editor. A file opened from a pane in the Editor.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "cursor": {
+        "side": "left",
+        "name": "harbour.md"
+      },
+      "id": "git_editor.a-a68f088961-1"
+    },
+    {
+      "keys": [
+        "@open_in_editor"
+      ],
+      "id": "git_editor.a-416334d49e-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "running": true
+        }
+      },
+      "timeout": 25,
+      "id": "git_editor.a-4e658cd5d7-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "contains": "Harbour walk"
+        }
+      },
+      "timeout": 25,
+      "id": "git_editor.a-f86eb06528-1"
+    },
+    {
+      "editor_keys": [
+        "Down",
+        "Down"
+      ],
+      "id": "git_editor.a-2c514267e5-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_editor.a-aec4a9cde4-1"
+    },
+    {
+      "caption": "History of This Line",
+      "sub": "The Git menu: the commits that changed the line the cursor is on",
+      "id": "git_editor.a-e4166377cf-1",
+      "presentation": {
+        "id": "git_editor.history-of-this-line",
+        "title": "History of This Line",
+        "narration": "History of This Line. The Git menu: the commits that changed the line the cursor is on.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_editor_line_history"
+      ],
+      "id": "git_editor.a-fadd80c339-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "search_count": 2
+        }
+      },
+      "timeout": 25,
+      "id": "git_editor.a-cab2fb4df3-1"
+    },
+    {
+      "highlight": "git.history",
+      "hold": 1800,
+      "id": "git_editor.a-6812962ffd-1"
+    },
+    {
+      "caption": "Blame This File",
+      "sub": "And who changed each line, at the cursor's line",
+      "id": "git_editor.a-2a598c1a6f-1",
+      "presentation": {
+        "id": "git_editor.blame-this-file",
+        "title": "Blame This File",
+        "narration": "Blame This File. And who changed each line, at the cursor's line.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_editor_blame"
+      ],
+      "id": "git_editor.a-5314f9fcd0-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "blame_lines": 3
+        }
+      },
+      "timeout": 25,
+      "id": "git_editor.a-0e2c07b12b-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_editor.a-c25a6c3880-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_editor.a-4df2c52c18-1"
+    }
+  ]
+}

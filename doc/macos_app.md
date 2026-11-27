@@ -206,6 +206,10 @@ terminal view in the same place instead; File Commander does that by itself for
 a Fresh that can't be drawn natively, such as an older version set in
 `fresh_binary_path`.
 
+## Git
+
+Show Git (`⇧F10` in the Commander preset, `⌃⌘G` in the Mac preset) turns the window into the Git view of the focused folder's repository: history and search, staging and committing, branches and sync, conflicts with a merge editor, history editing with undo, blame, and more. See [Git in File Commander](git.md).
+
 ## Lua scripts
 
 File › Run Lua Script… runs a script with `fc run`, the terminal interface

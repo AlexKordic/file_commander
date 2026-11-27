@@ -47,6 +47,8 @@ struct GitReferencesPanel: View {
               Button("Apply") { git.applyStash(stash) }
               Button("Pop") { git.popStash(stash) }
               Button("New Branch from Stash…") { git.branchFromStash(stash) }
+              let context: GitCommandContext = { var c = GitCommandContext(); c.stash = stash.name; c.commit = stash.oid; return c }()
+              ForEach(git.customCommands(where: "stash", context)) { command in Button(command.title) { git.runCustom(command, context) } }
               Divider()
               Button("Drop…") { git.dropStash(stash) }
             }
@@ -55,6 +57,8 @@ struct GitReferencesPanel: View {
         } header: {
           sectionHeader("Stashes", count: git.stashes.count)
         }
+        GitSubmodulesSection(expanded: expanded("submodules"), filter: filter)
+        GitWorktreesSection(expanded: expanded("worktrees"), filter: filter)
       }
       .listStyle(.sidebar)
     }
@@ -242,6 +246,13 @@ struct GitRefRow: View {
         Button("Merge into \(git.repo.branch)…") { app.sheet = .git(.merge(ref: ref.name, label: ref.name)) }
         Button("Rebase \(git.repo.branch) onto This…") { app.sheet = .git(.rebase(ref: ref.name, label: ref.name)) }
       }
+      if ref.kind == .branch, let w = git.workflow, let k = w.kind(of: ref.name) {
+        Divider()
+        Button("Finish \(k.kind.capitalized)…") { app.sheet = .git(.workflowFinish(ref.name)) }
+        if ref.upstream.isEmpty { Button("Publish") { git.publishWorkflowBranch(ref.name) } }
+        Button("Rebase on \(w.base(k.kind))") { git.rebaseWorkflowBranch(ref.name) }
+        Divider()
+      }
       if ref.kind == .branch {
         Button("Rename…") { app.sheet = .git(.renameBranch(ref.name)) }
         if !ref.current { Button("Delete…") { git.deleteBranch(ref) } }
@@ -254,6 +265,19 @@ struct GitRefRow: View {
         ForEach(git.remoteNames, id: \.self) { remote in
           Button("Push to \(remote)") { git.run("Push Tag", [GitStep(["push", "--progress", remote, "refs/tags/\(ref.name)"], prompt: true)]) }
         }
+      }
+      let context: GitCommandContext = {
+        var c = GitCommandContext()
+        c.ref = ref.name
+        c.commit = ref.target
+        if ref.kind == .tag { c.tag = ref.name }
+        if ref.kind == .remote { c.remote = ref.remote }
+        return c
+      }()
+      let custom = git.customCommands(where: ref.kind == .tag ? "tag" : ref.kind == .remote ? "remote_branch" : "branch", context)
+      if !custom.isEmpty {
+        Divider()
+        ForEach(custom) { command in Button(command.title) { git.runCustom(command, context) } }
       }
       Divider()
       Button(ref.hidden ? "Show in Graph" : "Hide from Graph") { git.setHidden(ref, !ref.hidden) }

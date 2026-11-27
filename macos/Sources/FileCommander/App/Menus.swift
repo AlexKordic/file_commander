@@ -150,11 +150,22 @@ enum MenuShortcuts {
 
 /// The context menu of a file row.
 enum ContextMenu {
+  @MainActor static func cursorIsPatch(_ app: AppController) -> Bool {
+    let side = app.engine.focusedSide
+    let pane = app.engine.pane(side)
+    guard pane.cursorRow >= 0 else { return false }
+    let ext = (app.engine.row(side, Int(pane.cursorRow)).name as NSString).pathExtension.lowercased()
+    return ext == "patch" || ext == "diff"
+  }
+
   @MainActor
   static func make(app: AppController) -> NSMenu {
     let menu = NSMenu()
     for id in ["enter_dir", "open_as_archive", "open_in_editor", "-", "copy", "move", "rename", "delete", "-", "names_to_clipboard", "paths_to_clipboard", "-",
-               "new_file", "mkdir", "add_bookmark", "target_left", "target_right"] {
+               "new_file", "mkdir", "add_bookmark", "target_left", "target_right", "-", "git_show_in_git", "git_files_history", "git_files_blame",
+               "git_files_apply_patch"] {
+      // Apply as Patch in Git is for .patch and .diff files only.
+      if id == "git_files_apply_patch", !ContextMenu.cursorIsPatch(app) { continue }
       if id == "-" { menu.addItem(.separator()); continue }
       let item = ClosureMenuItem(title: app.engine.command(id)?.title ?? id) { app.run(id) }
       if let chord = app.keymap.chord(for: id) { item.toolTip = chord.symbols }

@@ -57,6 +57,8 @@ class EditorManager {
   bool open_directory_new_session(const Filepath& directory, std::string& error) { return open_directory(directory, error); }
   bool switch_to_editor(const Filepath& initial_directory, std::string& error);
   bool open_files_in_last_session(const std::vector<Filepath>& files, std::string& error);
+  // The files File Commander handed to the editor, the most recent last (for Git's commands from the Editor).
+  const std::vector<Filepath>& opened_files() const { return _opened; }
   bool switch_next(std::string& error);
   bool switch_prev(std::string& error);
   enum class RestartResult { Ready, NeedsLegacyConfirmation, Failed };
@@ -75,6 +77,7 @@ class EditorManager {
   std::string _binary_override;
   std::string _last_session_id;
   Filepath _session_store;
+  std::vector<Filepath> _opened;
   std::string _session_store_error;
   bool persist_session(std::string& error) const;
 

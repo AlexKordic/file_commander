@@ -17,6 +17,8 @@ final class FreshMenus: NSObject, NSMenuDelegate {
   var openSettings: (() -> Void)?
   /// Hides the editor and shows the files.
   var showFiles: (() -> Void)?
+  /// Git's commands on the file in the editor, by command id (spec 3.3).
+  var gitAction: ((String) -> Void)?
   var hasUninsertedText: (() -> Bool)?
   var copyUninsertedText: (() -> Void)?
   private var saved: NSMenu?
@@ -128,6 +130,16 @@ final class FreshMenus: NSObject, NSMenuDelegate {
       if label == "Help" { helpItem = top } else { bar.addItem(top) }
     }
 
+    // Git: the file in the editor in the Git view (spec 3.3).
+    let gitItem = NSMenuItem(title: "Git", action: nil, keyEquivalent: "")
+    let gitMenu = NSMenu(title: "Git")
+    gitMenu.addItem(item("Blame This File", key: "", action: #selector(gitBlame)))
+    gitMenu.addItem(item("History of This File", key: "", action: #selector(gitHistory)))
+    gitMenu.addItem(item("History of This Line", key: "", action: #selector(gitLineHistory)))
+    gitMenu.addItem(item("Changes in This File", key: "", action: #selector(gitChanges)))
+    gitItem.submenu = gitMenu
+    bar.addItem(gitItem)
+
     let windowItem = NSMenuItem(title: "Window", action: nil, keyEquivalent: "")
     let windowMenu = NSMenu(title: "Window")
     windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -154,6 +166,10 @@ final class FreshMenus: NSObject, NSMenuDelegate {
   @objc private func settings() { openSettings?() }
   @objc private func files() { showFiles?() }
   @objc private func copyUninserted() { copyUninsertedText?() }
+  @objc private func gitBlame() { gitAction?("git_editor_blame") }
+  @objc private func gitHistory() { gitAction?("git_editor_history") }
+  @objc private func gitLineHistory() { gitAction?("git_editor_line_history") }
+  @objc private func gitChanges() { gitAction?("git_editor_changes") }
 
   // MARK: Fresh's items
 

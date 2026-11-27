@@ -163,6 +163,19 @@ struct GitBanners: View {
         }
         Divider()
       }
+      if app.git.usesLFS && app.git.hasLFSProgram == false && !app.git.lfsBannerDismissed.contains(repo.path) {
+        GitBanner(kind: .warning, text: "This repository stores large files with Git LFS, but git-lfs isn't installed: those files show as small pointer files.",
+                  actions: [("Dismiss", { app.git.lfsBannerDismissed.insert(repo.path) })])
+        Divider()
+      }
+      let moved = app.git.submodules.filter(\.moved)
+      if !moved.isEmpty && repo.operation.isEmpty {
+        GitBanner(kind: .info, text: moved.count == 1 ? "The submodule \(moved[0].path) is not at the commit this repository records."
+                                                     : "\(moved.count) submodules are not at the commits this repository records.",
+                  actions: [("Update Submodules", { app.git.updateSubmodule(nil) })])
+          .explainerAnchor("git.banner.submodules")
+        Divider()
+      }
       if repo.detached && !repo.unborn {
         GitBanner(kind: .info, text: "HEAD is detached at \(repo.headOID.prefix(7)): new commits here are on no branch.")
         Divider()

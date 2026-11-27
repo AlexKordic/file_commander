@@ -402,6 +402,7 @@ final class NativeEditor: NSObject, CellGridDelegate {
     menus.showFiles = { [weak self] in self?.switchBack() }
     menus.hasUninsertedText = { [weak self] in self?.uninsertedText.isEmpty == false }
     menus.copyUninsertedText = { [weak self] in self?.copyUninsertedText() }
+    menus.gitAction = { [weak self] id in _ = self?.app?.run(id) }
     self.menus = menus
     return view
   }

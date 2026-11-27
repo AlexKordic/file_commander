@@ -1,7 +1,7 @@
 {
   "id": "git_planner",
   "title": "Planning a rebase",
-  "order": 38,
+  "order": 39,
   "duration": 35,
   "chapter": "git",
   "needs": {

@@ -9,10 +9,17 @@ struct GitDetailPane: View {
 
   var body: some View {
     let git = app.git
-    Group {
-      // The merge editor is pinned to the working tree: another selection shows its page, and coming back finds it again.
-      if let path = git.mergePath, git.selection == .workingTree {
+    VStack(spacing: 0) {
+      // Pinned pages (the merge editor, blame) keep their tabs while other selections show their pages.
+      if git.mergePath != nil || git.blameTarget != nil || git.stagedEditPath != nil || !git.pins.isEmpty { GitDetailTabs() }
+      if case .pin(let id) = git.detailTab, let pin = git.pins.first(where: { $0.id == id }) {
+        GitPinPage(pin: pin)
+      } else if git.detailTab == .staged, let path = git.stagedEditPath {
+        GitStagedEditor(path: path)
+      } else if git.detailTab == .merge, let path = git.mergePath {
         GitMergeEditor(path: path)
+      } else if git.detailTab == .blame, git.blameTarget != nil {
+        GitBlameView()
       } else {
         switch git.selection {
         case .workingTree:
@@ -26,6 +33,7 @@ struct GitDetailPane: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(Color(nsColor: .textBackgroundColor))
+    .background(GeometryReader { g in Color.clear.onAppear { git.detailWidth = g.size.width }.onChange(of: g.size.width) { git.detailWidth = g.size.width } })
     .explainerAnchor("git.detail")
   }
 }
@@ -75,9 +83,11 @@ struct GitGroupHeader: View {
     HStack(spacing: 6) {
       Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption.weight(.semibold)).frame(width: 12)
       Text(title).font(app.theme.font("git.section.header")).foregroundStyle(app.theme.color("git.section.header"))
-      Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-        .padding(.horizontal, 6).padding(.vertical, 1)
-        .background(Color.secondary.opacity(0.12), in: Capsule())
+      if count >= 0 {
+        Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+          .padding(.horizontal, 6).padding(.vertical, 1)
+          .background(Color.secondary.opacity(0.12), in: Capsule())
+      }
       Spacer()
       if let group { GitGroupButtons(group: group, count: count) }
     }
@@ -85,6 +95,14 @@ struct GitGroupHeader: View {
     .opacity(count == 0 ? 0.55 : 1)
     .contentShape(Rectangle())
     .onTapGesture { app.git.setGroupFolded(key, !folded) }
+    .contextMenu {
+      // The staged or the unstaged changes as a patch (spec 16.4).
+      if group == .staged || group == .workingDirectory {
+        let source: GitController.PatchSource = group == .staged ? .staged : .unstaged
+        Button("Create Patch…") { app.git.createPatch(source) }
+        Button("Copy as Patch") { app.git.copyPatch(source) }
+      }
+    }
     .background(Color(nsColor: .windowBackgroundColor).opacity(0.6))
     .overlay(alignment: .bottom) { Divider() }
     .explainerAnchor("git.group[name=\(title)]") { app.git.setGroupFolded(key, !folded) }
@@ -106,7 +124,8 @@ struct GitChangeSection: View {
       }
     } header: {
       GitFileRow(status: change.status, path: change.path, origPath: change.origPath, added: change.added, removed: change.removed,
-                 binary: change.binary, marks: GitChangeSection.marks(change), unfolded: unfolded, key: key) {
+                 binary: change.binary, marks: GitChangeSection.marks(change) + (app.git.lfsFiles.contains(change.path) ? ["LFS"] : []),
+                 unfolded: unfolded, key: key) {
         GitChangeButtons(change: change)
       }
     }
@@ -134,6 +153,8 @@ struct GitFileRow<Buttons: View>: View {
   let marks: [String]
   let unfolded: Bool
   let key: String
+  /// Blame as of this commit ("" for the working tree).
+  var blameRev = ""
   /// More context-menu items: a title and what it does.
   var menu: [(String, () -> Void)] = []
   @ViewBuilder var buttons: Buttons
@@ -189,15 +210,34 @@ struct GitFileRow<Buttons: View>: View {
       Button("Show in Files") { app.git.showInFiles(app.git.repo.path + "/" + path) }
       Button("Copy Path") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(path, forType: .string) }
       Divider()
+      Button("Pin") { app.git.pageCursor = key; app.git.pinCursorFile() }
       Button("File History") { app.git.fileHistory(path) }
+      Button("Blame") { app.git.openBlame(path, rev: blameRev) }
+      if app.git.usesLFS || app.git.hasLFSProgram == true {
+        Divider()
+        if app.git.lfsFiles.contains(path) {
+          Button("Lock") { app.git.lfsLock(path, unlock: false) }
+          Button("Unlock") { app.git.lfsLock(path, unlock: true) }
+          Button("Force Unlock…") { app.git.lfsLock(path, unlock: true, force: true) }
+        } else {
+          Button("Track with LFS…") { app.sheet = .git(.lfsTrack(path)) }
+        }
+      }
       let folder = (path as NSString).deletingLastPathComponent
       if !folder.isEmpty { Button("Folder History") { app.git.folderHistory(folder) } }
       if !menu.isEmpty {
         Divider()
         ForEach(menu.indices, id: \.self) { index in Button(menu[index].0) { menu[index].1() } }
       }
+      let context: GitCommandContext = { var c = GitCommandContext(); c.path = path; c.commit = blameRev; return c }()
+      let custom = app.git.customCommands(where: blameRev.isEmpty ? "changes" : "file", context) + (blameRev.isEmpty ? app.git.customCommands(where: "file", context) : [])
+      if !custom.isEmpty {
+        Divider()
+        ForEach(custom) { command in Button(command.title) { app.git.runCustom(command, context) } }
+      }
     }
     .explainerAnchor("git.file[path=\(path)]") { app.git.setUnfolded(key, !unfolded) }
+    .explainerAnchor("git.file.blame[path=\(path)]") { app.git.openBlame(path, rev: blameRev) }
   }
 
   private var pathText: some View {
@@ -238,7 +278,10 @@ struct GitInlineDiff: View {
   var body: some View {
     let git = app.git
     Group {
-      if let diff = git.diff(query) {
+      if git.submodules.contains(where: { $0.path == path }) {
+        // A submodule's change is the commits between the recorded and the present one (spec 16.1).
+        GitSubmoduleChange(query: query, path: path)
+      } else if let diff = git.diff(query) {
         if diff.failed {
           note(diff.error.isEmpty ? "The diff can't be read" : diff.error, systemImage: "exclamationmark.triangle")
         } else if diff.tooLarge {
@@ -252,15 +295,22 @@ struct GitInlineDiff: View {
             }
           }
         } else if diff.binary {
-          note(diff.note.isEmpty ? "Binary file" : diff.note, systemImage: "doc")
+          // Pictures compared as pictures; other binary files as a card per side (spec 8.5).
+          GitBinaryDiff(query: query, path: path, oldPath: query.oldPath)
         } else if diff.lines.isEmpty {
           note(diff.note.isEmpty ? "No changes to show" : diff.note, systemImage: "equal")
         } else {
           VStack(alignment: .leading, spacing: 0) {
             if !diff.note.isEmpty { note(diff.note, systemImage: "info.circle") }
+            if git.sideBySide(diff) {
+              // Side by side: reading, not staging lines (spec 8.1).
+              GitSideBySideLines(lines: diff.lines, theme: app.theme,
+                                 onOpenInEditor: { line in git.openInEditor(path: path, line: line.newLine > 0 ? line.newLine : line.oldLine) })
+            } else {
             GitDiffLines(lines: diff.lines, theme: app.theme, query: query, controller: git, focusKey: focusKey,
                          onCursor: { line in git.cursor = (path, line) },
                          onOpenInEditor: { line in git.openInEditor(path: path, line: line.newLine > 0 ? line.newLine : line.oldLine) })
+            }
           }
         }
       } else {
@@ -302,7 +352,20 @@ struct GitCommitPage: View {
             // A search with path:, file:, text: or regex: shows only the files that matched (spec 14.2).
             let matched = git.searchPaths(commit.oid)
             let files = matched.map { paths in commit.files.filter { paths.contains($0.path) || (!$0.origPath.isEmpty && paths.contains($0.origPath)) } } ?? commit.files
-            GitGroupHeader(title: "Files", count: files.count, key: "commit:files", group: nil)
+            let tree = git.allFilesCommits.contains(commit.oid)
+            HStack {
+              GitGroupHeader(title: tree ? "All Files" : "Files", count: tree ? -1 : files.count, key: "commit:files", group: nil)
+              Picker("", selection: Binding(get: { tree }, set: { git.showAllFiles(commit.oid, $0) })) {
+                Text("Changed").tag(false)
+                Text("All Files").tag(true)
+              }
+              .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
+              .padding(.trailing, 12)
+              .explainerAnchor("git.commit.all_files") { git.showAllFiles(commit.oid, !tree) }
+            }
+            if tree {
+              GitTreeView(commit: commit)
+            } else {
             if matched != nil {
               HStack {
                 Text("\(files.count) of \(commit.files.count) files matched the search").font(.caption).foregroundStyle(.secondary)
@@ -315,6 +378,7 @@ struct GitCommitPage: View {
               ForEach(files) { file in
                 GitCommitFileSection(commit: commit, file: file)
               }
+            }
             }
             Color.clear.frame(height: 40)
           }
@@ -354,13 +418,17 @@ struct GitCommitFileSection: View {
         if file.submodule { marks.append("submodule") }
         if file.modeChanged { marks.append("mode changed") }
         if file.score > 0 && file.score < 100 && (file.status == "R" || file.status == "C") { marks.append("\(file.score)% similar") }
+        if app.git.lfsFiles.contains(file.path) { marks.append("LFS") }
       }()
       let query = app.git.commitQuery(commit, file)
       let git = app.git
       GitFileRow(status: file.status, path: file.path, origPath: file.origPath, added: file.added, removed: file.removed,
                  binary: file.binary, marks: marks, unfolded: unfolded, key: key,
+                 blameRev: commit.oid,
                  menu: [("Revert This File's Change", { git.applyFileChange(query, revert: true) }),
-                        ("Cherry-pick This File's Change", { git.applyFileChange(query, revert: false) })]) { EmptyView() }
+                        ("Cherry-pick This File's Change", { git.applyFileChange(query, revert: false) }),
+                        ("Create Patch…", { git.createPatch(.commitFile(commit.oid, file.path)) }),
+                        ("Copy as Patch", { git.copyPatch(.commitFile(commit.oid, file.path)) })]) { EmptyView() }
     }
   }
 }
@@ -373,10 +441,10 @@ struct GitCommitHeader: View {
   var body: some View {
     let git = app.git
     VStack(alignment: .leading, spacing: 10) {
-      Text(commit.subject).font(.title3.weight(.semibold)).textSelection(.enabled)
+      Text(git.linkified(commit.subject)).font(.title3.weight(.semibold)).textSelection(.enabled)
         .explainerAnchor("git.commit.subject")
       if !commit.body.isEmpty {
-        Text(commit.body).font(app.theme.font("git.diff.text")).textSelection(.enabled).foregroundStyle(.primary.opacity(0.85))
+        Text(git.linkified(commit.body)).font(app.theme.font("git.diff.text")).textSelection(.enabled).foregroundStyle(.primary.opacity(0.85))
       }
       Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
         GridRow {
@@ -486,14 +554,200 @@ struct GitCommitsPage: View {
   @Environment(AppController.self) private var app
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("\(oids.count) commits selected").font(.title3.weight(.semibold))
-      ForEach(oids, id: \.self) { oid in
-        Button(String(oid.prefix(7))) { app.git.select(.commit(oid)) }.buttonStyle(.link).font(.callout.monospaced())
-      }
-      Spacer()
+    // Two commits: their trees compared; more: the list with what can be done to them all (spec 5.6).
+    if oids.count == 2 {
+      GitComparePage(oids: oids)
+    } else {
+      GitManyCommitsPage(oids: oids)
     }
-    .padding(16)
-    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+}
+
+/// Two commits compared, older to newer, with Swap (spec 5.6).
+struct GitComparePage: View {
+  let oids: [String]
+  @Environment(AppController.self) private var app
+  @State private var swapped = false
+
+  var body: some View {
+    let git = app.git
+    // Older first: the one further down the History list.
+    let ordered = oids.sorted { (app.engine.gitHistoryIndex(git.activeTab, oid: $0) ?? 0) > (app.engine.gitHistoryIndex(git.activeTab, oid: $1) ?? 0) }
+    let base = swapped ? ordered[1] : ordered[0]
+    let target = swapped ? ordered[0] : ordered[1]
+    let files = GitComparePage.parse(git.preview(["diff", "--name-status", "-z", "-M", base, target, "--"])?.out ?? "")
+    ScrollView {
+      LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+        VStack(alignment: .leading, spacing: 6) {
+          Text("Comparing two commits").font(.title3.weight(.semibold))
+          HStack(spacing: 6) {
+            commitLabel(base)
+            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+            commitLabel(target)
+            Spacer()
+            Button("Swap") { swapped.toggle() }.controlSize(.small)
+              .explainerAnchor("git.compare.swap") { swapped.toggle() }
+          }
+          Text(files.count == 1 ? "1 file differs" : "\(files.count) files differ").font(.callout).foregroundStyle(.secondary)
+        }
+        .padding(16)
+        ForEach(files, id: \.path) { file in
+          GitCompareFileSection(base: base, target: target, status: file.status, path: file.path, origPath: file.origPath)
+        }
+        Color.clear.frame(height: 40)
+      }
+    }
+    .explainerAnchor("git.compare")
+  }
+
+  private func commitLabel(_ oid: String) -> some View {
+    let subject = app.git.commit(oid)?.subject ?? ""
+    return Button { app.git.select(.commit(oid)) } label: {
+      Text(oid.prefix(7)).font(.callout.monospaced()) + Text(subject.isEmpty ? "" : " " + subject).font(.callout)
+    }
+    .buttonStyle(.link)
+    .lineLimit(1)
+  }
+
+  /// `git diff --name-status -z`: a status, then one path, or two for a rename or a copy.
+  static func parse(_ text: String) -> [(status: String, path: String, origPath: String)] {
+    let fields = text.split(separator: "\0", omittingEmptySubsequences: true).map(String.init)
+    var out: [(String, String, String)] = []
+    var i = 0
+    while i < fields.count {
+      let status = String(fields[i].prefix(1))
+      if (status == "R" || status == "C") && i + 2 < fields.count {
+        out.append((status, fields[i + 2], fields[i + 1]))
+        i += 3
+      } else if i + 1 < fields.count {
+        out.append((status, fields[i + 1], ""))
+        i += 2
+      } else {
+        break
+      }
+    }
+    return out
+  }
+}
+
+/// One file of a comparison: its row, and its diff when unfolded.
+struct GitCompareFileSection: View {
+  let base: String
+  let target: String
+  let status: String
+  let path: String
+  let origPath: String
+  @Environment(AppController.self) private var app
+
+  var body: some View {
+    let key = "compare:\(base):\(target):\(path)"
+    let unfolded = app.git.isUnfolded(key)
+    var query = GitDiffQuery()
+    query.kind = .compare
+    query.base = base
+    query.commit = target
+    query.path = path
+    query.oldPath = origPath
+    return Section {
+      if unfolded { GitInlineDiff(query: query, path: path, workingTree: false, focusKey: key) }
+    } header: {
+      GitFileRow(status: status, path: path, origPath: origPath, added: -1, removed: -1, binary: false, marks: [], unfolded: unfolded, key: key,
+                 blameRev: target) { EmptyView() }
+    }
+  }
+}
+
+/// More than two commits: the list with totals and the commands that take several (spec 5.6).
+struct GitManyCommitsPage: View {
+  let oids: [String]
+  @Environment(AppController.self) private var app
+
+  var body: some View {
+    let git = app.git
+    let ordered = oids.sorted { (app.engine.gitHistoryIndex(git.activeTab, oid: $0) ?? 0) < (app.engine.gitHistoryIndex(git.activeTab, oid: $1) ?? 0) }
+    let details = ordered.compactMap { git.commit($0) }
+    let added = details.reduce(Int64(0)) { $0 + $1.files.reduce(0) { $0 + max($1.added, 0) } }
+    let removed = details.reduce(Int64(0)) { $0 + $1.files.reduce(0) { $0 + max($1.removed, 0) } }
+    let authors = Set(details.map(\.author)).count
+    ScrollView {
+      VStack(alignment: .leading, spacing: 10) {
+        Text("\(oids.count) commits selected").font(.title3.weight(.semibold))
+        Text("\(authors == 1 ? "1 author" : "\(authors) authors") · +\(added) −\(removed) lines").foregroundStyle(.secondary)
+        HStack {
+          Button("Cherry-pick…") { app.sheet = .git(.cherryPick(oids)) }
+          Button("Revert…") { app.sheet = .git(.revert(oids)) }
+          Button("Squash…") { app.sheet = .git(.squashSelected(oids)) }
+          Button("Fix Up") { git.squashSelected(oids, fixup: true, message: "") }
+          Button("Drop…") { git.drop(oids) }
+        }
+        .controlSize(.small)
+        HStack {
+          Button("Create Patches…") { git.createPatch(.commits(oids)) }
+          Button("Copy Hashes") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(ordered.joined(separator: "\n"), forType: .string)
+          }
+        }
+        .controlSize(.small)
+        Divider()
+        ForEach(ordered, id: \.self) { oid in
+          let c = git.commit(oid)
+          Button { git.select(.commit(oid)) } label: {
+            HStack(spacing: 8) {
+              Text(oid.prefix(7)).font(.callout.monospaced()).foregroundStyle(.secondary)
+              Text(c?.subject ?? "").lineLimit(1)
+              Spacer()
+              if let c { Text(c.author).font(.caption).foregroundStyle(.secondary) }
+            }
+          }
+          .buttonStyle(.plain)
+        }
+      }
+      .padding(16)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+/// The commits a submodule moved by: `git diff --submodule=log`, with < for commits it left behind.
+struct GitSubmoduleChange: View {
+  let query: GitDiffQuery
+  let path: String
+  @Environment(AppController.self) private var app
+
+  var body: some View {
+    let git = app.git
+    var args = ["diff", "--submodule=log"]
+    switch query.kind {
+    case .staged: args.append("--cached")
+    case .commit, .compare:
+      args.append(query.base.isEmpty || query.base == "-" ? "4b825dc642cb6eb9a060e54bf8d69288fbee4904" : query.base)
+      if !query.commit.isEmpty { args.append(query.commit) }
+    default: break
+    }
+    args += ["--", path]
+    let lines = (git.livePreview(args)?.out ?? "").split(separator: "\n").map(String.init)
+    return VStack(alignment: .leading, spacing: 2) {
+      if lines.isEmpty {
+        Text("No commits between the recorded and the present commit").foregroundStyle(.secondary)
+      }
+      ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        HStack(spacing: 6) {
+          if trimmed.hasPrefix(">") {
+            Image(systemName: "plus.circle").foregroundStyle(.green)
+            Text(trimmed.dropFirst().trimmingCharacters(in: .whitespaces))
+          } else if trimmed.hasPrefix("<") {
+            Image(systemName: "minus.circle").foregroundStyle(.red)
+            Text(trimmed.dropFirst().trimmingCharacters(in: .whitespaces)).foregroundStyle(.secondary)
+          } else {
+            Text(trimmed).font(.caption).foregroundStyle(.secondary)
+          }
+        }
+        .font(.callout)
+      }
+    }
+    .padding(.horizontal, 44).padding(.vertical, 6)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }

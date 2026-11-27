@@ -2,10 +2,12 @@
 // with the file to edit; it puts in what the app prepared and exits, so no editor window or
 // terminal is involved.
 //
-// FC_GIT_TODO names a prepared rebase to-do list, used for git-rebase-todo. FC_GIT_MESSAGES
-// names a folder of messages, one file per commit, "<hash>.msg": when git asks for a message
-// during a rebase, the step it is at (the last line of rebase-merge/done) says which commit it
-// is for. Without a matching file the text stays as git wrote it.
+// FC_GIT_TODO names a prepared rebase to-do list, used for git-rebase-todo. FC_GIT_ACTIONS
+// instead names changes to git's own list (with --rebase-merges, whose list git builds): lines
+// of "<hash> <action> [break]" turn that commit's "pick" into the action, with a pause after it.
+// FC_GIT_MESSAGES names a folder of messages, one file per commit, "<hash>.msg": when git asks
+// for a message during a rebase, the step it is at (the last line of rebase-merge/done) says
+// which commit it is for. Without a matching file the text stays as git wrote it.
 import Foundation
 
 let arguments = CommandLine.arguments
@@ -14,10 +16,30 @@ let target = URL(fileURLWithPath: arguments[arguments.count - 1])
 let environment = ProcessInfo.processInfo.environment
 let fileManager = FileManager.default
 
-if target.lastPathComponent == "git-rebase-todo", let todo = environment["FC_GIT_TODO"] {
-  guard let data = fileManager.contents(atPath: todo) else { exit(1) }
-  do { try data.write(to: target) } catch { exit(1) }
-  exit(0)
+func matches(_ a: String, _ b: String) -> Bool { a.count >= 7 && b.count >= 7 && (a.hasPrefix(b) || b.hasPrefix(a)) }
+
+if target.lastPathComponent == "git-rebase-todo" {
+  if let todo = environment["FC_GIT_TODO"] {
+    guard let data = fileManager.contents(atPath: todo) else { exit(1) }
+    do { try data.write(to: target) } catch { exit(1) }
+    exit(0)
+  }
+  if let path = environment["FC_GIT_ACTIONS"], let actions = try? String(contentsOfFile: path, encoding: .utf8),
+     let list = try? String(contentsOf: target, encoding: .utf8) {
+    let changes = actions.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }.filter { $0.count >= 2 }
+    var out: [String] = []
+    for line in list.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+      let words = line.split(separator: " ", maxSplits: 2).map(String.init)
+      if words.count >= 2, words[0] == "pick" || words[0] == "p", let change = changes.first(where: { matches($0[0], words[1]) }) {
+        out.append(([change[1], words[1]] + words.dropFirst(2)).joined(separator: " "))
+        if change.count > 2 && change[2] == "break" { out.append("break") }
+      } else {
+        out.append(line)
+      }
+    }
+    do { try out.joined(separator: "\n").write(to: target, atomically: true, encoding: .utf8) } catch { exit(1) }
+    exit(0)
+  }
 }
 
 /// The commit the rebase is at: the hash on the last line of rebase-merge/done.

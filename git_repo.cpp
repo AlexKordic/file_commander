@@ -1,5 +1,7 @@
 #include "git_repo.hpp"
 
+#include "remote_fs.hpp"
+
 #include "commander.hpp"
 #include "file_io_jobs.hpp"
 
@@ -216,6 +218,19 @@ DiscoverResult discover_repository(GitContext& context, const std::string& folde
   command.args = {"rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir", "--is-bare-repository",
                   "--is-shallow-repository", "--show-object-format"};
   auto result = run_git(context, command, 0, "open", false);
+  if (auto host = split_host(folder).host; !host.empty() && !result.ok()) {
+    // What the host lacks is said in words (spec 20.6).
+    if (result.exit_code == 127 || result.err.find("git: command not found") != std::string::npos || result.err.find("git: not found") != std::string::npos) {
+      out.kind  = ErrorKind::NotFound;
+      out.error = "git isn't installed on " + host;
+      return out;
+    }
+    if (result.exit_code == 255) {
+      out.kind  = ErrorKind::AuthenticationFailed;
+      out.error = "Can't reach " + host + " over SSH: " + first_error_line(result.err);
+      return out;
+    }
+  }
   if (!result.ok()) {
     out.kind  = result.started ? classify_error(result.exit_code, result.err, result.out) : ErrorKind::Unknown;
     out.error = result.started ? first_error_line(result.err) : result.spawn_error;
@@ -261,6 +276,11 @@ DiscoverResult discover_repository(GitContext& context, const std::string& folde
     if (!top_lines.empty()) paths.work = top_lines[0];
     if (top_lines.size() > 1) paths.superproject = top_lines[1];
   }
+  // On an SSH host the paths git reports are the host's: they keep the host (spec 20.6).
+  if (auto host = split_host(folder).host; !host.empty()) {
+    for (auto* p : {&paths.git_dir, &paths.common_dir, &paths.work, &paths.superproject})
+      if (!p->empty()) *p = on_host(host, *p);
+  }
   out.paths = std::move(paths);
   return out;
 }
@@ -280,45 +300,46 @@ const char* operation_name(Operation::Kind kind) {
   return "";
 }
 
-Operation read_operation(const RepoPaths& paths) {
+namespace {
+// The marker files of an operation, through `has` and `text` (relative to the Git directory).
+Operation read_operation_with(const std::function<bool(const std::string&)>& has, const std::function<std::string(const std::string&)>& text) {
   Operation   op;
-  const auto& g = paths.git_dir;
   auto        number = [](const std::string& text) {
     try {
       return text.empty() ? 0 : std::stoi(text);
     } catch (...) { return 0; }
   };
-  if (exists(g + "/rebase-merge")) {
+  if (has("rebase-merge")) {
     op.kind      = Operation::Kind::Rebase;
-    op.step      = number(read_text(g + "/rebase-merge/msgnum"));
-    op.total     = number(read_text(g + "/rebase-merge/end"));
-    op.head_name = read_text(g + "/rebase-merge/head-name");
-    op.onto      = read_text(g + "/rebase-merge/onto");
-  } else if (exists(g + "/rebase-apply")) {
-    op.kind  = exists(g + "/rebase-apply/applying") ? Operation::Kind::ApplyMailbox : Operation::Kind::Rebase;
-    op.step  = number(read_text(g + "/rebase-apply/next"));
-    op.total = number(read_text(g + "/rebase-apply/last"));
-    op.head_name = read_text(g + "/rebase-apply/head-name");
-    op.onto      = read_text(g + "/rebase-apply/onto");
-  } else if (exists(g + "/MERGE_HEAD")) {
+    op.step      = number(text("rebase-merge/msgnum"));
+    op.total     = number(text("rebase-merge/end"));
+    op.head_name = text("rebase-merge/head-name");
+    op.onto      = text("rebase-merge/onto");
+  } else if (has("rebase-apply")) {
+    op.kind  = has("rebase-apply/applying") ? Operation::Kind::ApplyMailbox : Operation::Kind::Rebase;
+    op.step  = number(text("rebase-apply/next"));
+    op.total = number(text("rebase-apply/last"));
+    op.head_name = text("rebase-apply/head-name");
+    op.onto      = text("rebase-apply/onto");
+  } else if (has("MERGE_HEAD")) {
     op.kind = Operation::Kind::Merge;
-  } else if (exists(g + "/CHERRY_PICK_HEAD")) {
+  } else if (has("CHERRY_PICK_HEAD")) {
     op.kind = Operation::Kind::CherryPick;
-  } else if (exists(g + "/REVERT_HEAD")) {
+  } else if (has("REVERT_HEAD")) {
     op.kind = Operation::Kind::Revert;
-  } else if (exists(g + "/BISECT_LOG")) {
+  } else if (has("BISECT_LOG")) {
     op.kind = Operation::Kind::Bisect;
   }
   if (op.kind == Operation::Kind::Merge || op.kind == Operation::Kind::CherryPick || op.kind == Operation::Kind::Revert)
-    op.message = read_text(g + "/MERGE_MSG");
+    op.message = text("MERGE_MSG");
   auto first_word = [](const std::string& text) {
     auto end = text.find_first_of(" \t\n");
     return text.substr(0, end);
   };
-  if (op.kind == Operation::Kind::Merge) op.incoming = first_word(read_text(g + "/MERGE_HEAD"));
-  if (op.kind == Operation::Kind::CherryPick) op.incoming = first_word(read_text(g + "/CHERRY_PICK_HEAD"));
-  if (op.kind == Operation::Kind::Revert) op.incoming = first_word(read_text(g + "/REVERT_HEAD"));
-  if (op.kind == Operation::Kind::Rebase && exists(g + "/rebase-merge")) {
+  if (op.kind == Operation::Kind::Merge) op.incoming = first_word(text("MERGE_HEAD"));
+  if (op.kind == Operation::Kind::CherryPick) op.incoming = first_word(text("CHERRY_PICK_HEAD"));
+  if (op.kind == Operation::Kind::Revert) op.incoming = first_word(text("REVERT_HEAD"));
+  if (op.kind == Operation::Kind::Rebase && has("rebase-merge")) {
     auto lines = [](const std::string& text) {
       std::vector<std::string> out;
       for (const auto& line : split_lines(text)) {
@@ -328,8 +349,8 @@ Operation read_operation(const RepoPaths& paths) {
       }
       return out;
     };
-    op.done = lines(read_text(g + "/rebase-merge/done"));
-    op.todo = lines(read_text(g + "/rebase-merge/git-rebase-todo"));
+    op.done = lines(text("rebase-merge/done"));
+    op.todo = lines(text("rebase-merge/git-rebase-todo"));
     if (!op.done.empty()) {
       const auto& last = op.done.back();
       op.stop          = first_word(last);
@@ -348,10 +369,54 @@ Operation read_operation(const RepoPaths& paths) {
         at = end;
       }
     }
-    auto stopped = first_word(read_text(g + "/rebase-merge/stopped-sha"));
+    auto stopped = first_word(text("rebase-merge/stopped-sha"));
     if (!stopped.empty()) op.incoming = stopped;
   }
   return op;
+}
+}  // namespace
+
+Operation read_operation(const RepoPaths& paths) {
+  const auto& g = paths.git_dir;
+  return read_operation_with([&](const std::string& rel) { return exists(g + "/" + rel); }, [&](const std::string& rel) { return read_text(g + "/" + rel); });
+}
+
+Operation read_operation(GitContext& context, const RepoPaths& paths, uint64_t repo) {
+  auto where = split_host(paths.git_dir);
+  if (where.host.empty()) return read_operation(paths);
+  // On a host: one call lists the markers that exist and prints the files among them.
+  static const char* const names[] = {"rebase-merge", "rebase-apply", "rebase-apply/applying", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
+                                      "BISECT_LOG", "MERGE_MSG", "rebase-merge/msgnum", "rebase-merge/end", "rebase-merge/head-name",
+                                      "rebase-merge/onto", "rebase-merge/done", "rebase-merge/git-rebase-todo", "rebase-merge/stopped-sha",
+                                      "rebase-apply/next", "rebase-apply/last", "rebase-apply/head-name", "rebase-apply/onto"};
+  std::string script = "cd " + sh_quote(where.path) + " || exit 0; for f in";
+  for (const char* n : names) script += std::string(" ") + n;
+  script += "; do if [ -f \"$f\" ]; then printf '\\036F %s\\n' \"$f\"; cat \"$f\"; elif [ -e \"$f\" ]; then printf '\\036D %s\\n' \"$f\"; fi; done";
+  ProcessSpec spec;
+  spec.argv = ssh_prefix(where.host);
+  spec.argv.push_back(script);
+  spec.timeout = std::chrono::seconds(20);
+  auto r       = run_process(spec);
+  (void)context;
+  (void)repo;
+  std::map<std::string, std::string> files;
+  std::set<std::string>              present;
+  size_t                             at = 0;
+  while ((at = r.out.find('\036', at)) != std::string::npos) {
+    auto eol  = r.out.find('\n', at);
+    if (eol == std::string::npos) break;
+    auto head = r.out.substr(at + 1, eol - at - 1);
+    auto next = r.out.find('\036', eol);
+    auto body = r.out.substr(eol + 1, next == std::string::npos ? std::string::npos : next - eol - 1);
+    if (head.size() > 2) {
+      auto name = head.substr(2);
+      present.insert(name);
+      if (head[0] == 'F') files[name] = body;
+    }
+    at = next == std::string::npos ? r.out.size() : next;
+  }
+  return read_operation_with([&](const std::string& rel) { return present.count(rel) > 0; },
+                             [&](const std::string& rel) { return files.count(rel) ? trim(files[rel]) : std::string(); });
 }
 
 // --- Repository
@@ -410,6 +475,12 @@ void Repository::start() {
       return nullptr;
     }
   };
+  if (is_on_host(_paths.git_dir)) {
+    // No watching on a host: its state is read again every few seconds (spec 20.6).
+    poll();
+    refresh(RefreshAll);
+    return;
+  }
   if (!_paths.work.empty()) _watch_tree = watch(_paths.work);
   const bool git_inside = !_paths.work.empty() && _paths.git_dir.rfind(_paths.work + "/", 0) == 0;
   if (!git_inside) _watch_git = watch(_paths.common_dir.empty() ? _paths.git_dir : _paths.common_dir);
@@ -496,6 +567,16 @@ std::chrono::steady_clock::time_point Repository::due_at() const {
   return _due;
 }
 
+void Repository::poll() {
+  {
+    std::lock_guard lock(_due_mutex);
+    // History reloads only when the references moved (see the end of a refresh).
+    _due_flags |= RefreshStatus | RefreshRefs | RefreshStashes | RefreshOperation | RefreshHistory;
+    _due = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+  }
+  if (schedule) schedule(due_at());
+}
+
 void Repository::run_due_refresh() {
   unsigned                              flags = 0;
   std::chrono::steady_clock::time_point later{};
@@ -511,6 +592,8 @@ void Repository::run_due_refresh() {
   }
   if (flags) refresh(flags);
   else if (schedule) schedule(later);
+  // A repository on a host is polled again after each refresh.
+  if (flags && is_on_host(_paths.git_dir) && _alive->load()) poll();
 }
 
 void Repository::start_refresh() {
@@ -531,7 +614,7 @@ void Repository::start_refresh() {
       c.args = std::move(args);
       return c;
     };
-    if (flags & (RefreshOperation | RefreshStatus)) snapshot->operation = read_operation(paths);
+    if (flags & (RefreshOperation | RefreshStatus)) snapshot->operation = read_operation(*context, paths, id);
     if ((flags & RefreshStatus) && !paths.bare) {
       StatusTable table;
       auto        begin  = std::chrono::steady_clock::now();
@@ -692,8 +775,18 @@ void Repository::reload_history() {
   auto id      = _id;
   auto weak    = std::weak_ptr<Repository>(shared_from_this());
   auto limit   = _history_options.limit;
-  _history_work.submit([context, alive, id, weak, command, cancel, generation, limit] {
+  // Folded merges: what references point at shows, and what a shown commit names as its first parent (any parent, for an
+  // unfolded merge). Children come before parents in every order git gives, so this is known as the commits stream in.
+  const bool            fold     = _history_options.fold_merges && !_history_options.first_parent;
+  const auto            unfolded = _history_options.unfolded;
+  std::set<std::string> tips;
+  if (fold) {
+    if (has_head) tips.insert(_refs.head_oid);
+    for (const auto& ref : _refs.refs) tips.insert(ref.target());
+  }
+  _history_work.submit([context, alive, id, weak, command, cancel, generation, limit, fold, unfolded, tips] {
     if (!alive->load() || cancel->cancelled()) return;
+    std::set<std::string>      wanted;
     GraphLayout                layout;
     std::string                pending;
     std::vector<HistoryCommit> batch;
@@ -731,11 +824,23 @@ void Repository::reload_history() {
       auto        records = parse_log(pending, &rest);
       pending.swap(rest);
       for (auto& record : records) {
+        ++total;
         HistoryCommit commit;
-        commit.graph  = layout.add(record.oid, record.parents);
+        if (fold) {
+          if (!tips.count(record.oid) && !wanted.count(record.oid)) continue;
+          wanted.erase(record.oid);
+          auto parents = record.parents;
+          if (parents.size() > 1 && !unfolded.count(record.oid)) {
+            commit.folded = true;
+            parents.resize(1);
+          }
+          wanted.insert(parents.begin(), parents.end());
+          commit.graph = layout.add(record.oid, parents);
+        } else {
+          commit.graph = layout.add(record.oid, record.parents);
+        }
         commit.record = std::move(record);
         batch.push_back(std::move(commit));
-        ++total;
       }
       // The first screen comes quickly; then batches every 200 ms.
       auto now = std::chrono::steady_clock::now();

@@ -66,6 +66,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// filecommander:// links, from `fc git` (spec 17.7).
+  func application(_ application: NSApplication, open urls: [URL]) {
+    MainActor.assumeIsolated {
+      for url in urls where url.scheme == "filecommander" { AppController.shared.open(url: url) }
+    }
+  }
+
   func applicationWillTerminate(_ notification: Notification) {
     MainActor.assumeIsolated { AppController.shared.stop() }
   }

@@ -68,6 +68,17 @@ if [[ -n "$fresh" ]]; then
   say "installed $fresh"
 fi
 
+# The filecommander: URL scheme (fc git), for bundles made before it existed.
+plist="$app/Contents/Info.plist"
+if ! /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$plist" >/dev/null 2>&1; then
+  /usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" \
+    -c "Add :CFBundleURLTypes:0 dict" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLName string me.h264.filecommander" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string filecommander" "$plist"
+  say "added the filecommander URL scheme"
+fi
+
 python3 macos/tools/bundle_dylibs.py "$app"
 signed="$(macos/tools/sign_app.sh "$app")"
 say "$signed"

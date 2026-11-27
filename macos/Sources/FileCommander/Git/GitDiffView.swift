@@ -230,6 +230,10 @@ final class GitDiffLinesView: NSView {
         menu.addItem(ClosureMenuItem(title: first == last ? "History of This Line" : "History of These Lines") { controller.linesHistory(path, from: first, to: last) })
       }
       menu.addItem(ClosureMenuItem(title: "File History") { controller.fileHistory(path) })
+      // Blame at this line: the commit's version for a commit's diff, else the working tree.
+      let rev = query.kind == .commit ? query.commit : ""
+      let at = max(0, (numbers.first ?? 1) - 1)
+      menu.addItem(ClosureMenuItem(title: "Blame") { controller.openBlame(path, rev: rev, line: at) })
     }
     return menu
   }
@@ -313,5 +317,138 @@ struct GitDiffLines: NSViewRepresentable {
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: GitDiffLinesView, context: Context) -> CGSize? {
     CGSize(width: proposal.width ?? 400, height: GitDiffLinesView.height(lines: lines.count, font: nsView.font))
+  }
+}
+
+// MARK: - Side by side (spec 8.1)
+
+/// One row of a side-by-side diff: the old line on the left, the new on the right, either missing as filler; or a hunk header.
+struct GitSideRow: Equatable {
+  var left: GitDiffLine?
+  var right: GitDiffLine?
+  var header: String?
+
+  /// Unified lines to rows: context on both sides, a run of removed lines beside the added lines after it.
+  static func rows(_ lines: [GitDiffLine]) -> [GitSideRow] {
+    var out: [GitSideRow] = []
+    var removed: [GitDiffLine] = [], added: [GitDiffLine] = []
+    func flush() {
+      for i in 0..<max(removed.count, added.count) {
+        out.append(GitSideRow(left: i < removed.count ? removed[i] : nil, right: i < added.count ? added[i] : nil))
+      }
+      removed = []
+      added = []
+    }
+    for line in lines {
+      switch line.kind {
+      case .removed:
+        if !added.isEmpty { flush() }
+        removed.append(line)
+      case .added: added.append(line)
+      case .hunkHeader: flush(); out.append(GitSideRow(header: line.text))
+      case .noNewline: break
+      default: flush(); out.append(GitSideRow(left: line, right: line))
+      }
+    }
+    flush()
+    return out
+  }
+}
+
+/// Old on the left, new on the right, aligned line for line with filler where one side has more (spec 8.1).
+final class GitSideBySideView: NSView {
+  var theme: ThemeStore?
+  var rows: [GitSideRow] = [] { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
+  var onOpenInEditor: ((GitDiffLine) -> Void)?
+
+  override var isFlipped: Bool { true }
+  var font: NSFont { theme?.nsFont("git.diff.text") ?? .monospacedSystemFont(ofSize: 12, weight: .regular) }
+  var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) + 3 }
+  override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(rows.count) * lineHeight) }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let font = self.font
+    let height = lineHeight
+    (theme?.nsColor("editor.background") ?? .textBackgroundColor).setFill()
+    dirtyRect.fill()
+    let first = max(0, Int(dirtyRect.minY / height)), last = min(rows.count, Int(dirtyRect.maxY / height) + 1)
+    guard first < last else { return }
+    let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+    let digits = max(3, String(rows.compactMap { max($0.left?.oldLine ?? 0, $0.right?.newLine ?? 0) }.max() ?? 0).count)
+    let numberWidth = CGFloat(digits) * charWidth + 10
+    let half = bounds.width / 2
+    let textColor = theme?.nsColor("git.diff.text") ?? .labelColor
+    let numberColor = theme?.nsColor("git.diff.line_number") ?? .tertiaryLabelColor
+    let addedTint = theme?.nsColor("git.diff.added.line") ?? NSColor.systemGreen.withAlphaComponent(0.12)
+    let removedTint = theme?.nsColor("git.diff.removed.line") ?? NSColor.systemRed.withAlphaComponent(0.12)
+    let hunk = theme?.nsColor("git.diff.hunk") ?? NSColor.systemBlue.withAlphaComponent(0.08)
+    let gap = theme?.nsColor("git.diff.gap") ?? .secondaryLabelColor
+    let filler = NSColor.secondaryLabelColor.withAlphaComponent(0.06)
+    let style = NSMutableParagraphStyle()
+    style.lineBreakMode = .byClipping
+    for index in first..<last {
+      let row = rows[index]
+      let y = CGFloat(index) * height
+      if let header = row.header {
+        hunk.setFill()
+        NSRect(x: 0, y: y, width: bounds.width, height: height).fill()
+        (header as NSString).draw(at: NSPoint(x: 8, y: y + 1.5), withAttributes: [.font: font, .foregroundColor: gap])
+        continue
+      }
+      for (side, line) in [(0, row.left), (1, row.right)] {
+        let x = CGFloat(side) * half
+        let cell = NSRect(x: x, y: y, width: half, height: height)
+        guard let line else {
+          filler.setFill()
+          cell.fill()
+          continue
+        }
+        if line.kind == .removed { removedTint.setFill(); cell.fill() }
+        if line.kind == .added { addedTint.setFill(); cell.fill() }
+        let number = side == 0 ? line.oldLine : line.newLine
+        if number > 0 {
+          let s = String(number) as NSString
+          let w = s.size(withAttributes: [.font: font]).width
+          s.draw(at: NSPoint(x: x + numberWidth - w - 4, y: y + 1.5), withAttributes: [.font: font, .foregroundColor: numberColor])
+        }
+        (line.text as NSString).draw(in: NSRect(x: x + numberWidth + 4, y: y + 1.5, width: half - numberWidth - 8, height: height),
+                                     withAttributes: [.font: font, .foregroundColor: textColor, .paragraphStyle: style])
+      }
+      NSColor.separatorColor.setFill()
+      NSRect(x: half - 0.5, y: y, width: 1, height: height).fill()
+    }
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    guard event.clickCount == 2 else { return }
+    let point = convert(event.locationInWindow, from: nil)
+    let index = Int(point.y / lineHeight)
+    guard rows.indices.contains(index) else { return }
+    let row = rows[index]
+    if let line = point.x >= bounds.width / 2 ? row.right ?? row.left : row.left ?? row.right { onOpenInEditor?(line) }
+  }
+}
+
+struct GitSideBySideLines: NSViewRepresentable {
+  let lines: [GitDiffLine]
+  let theme: ThemeStore
+  var onOpenInEditor: ((GitDiffLine) -> Void)?
+
+  func makeNSView(context: Context) -> GitSideBySideView {
+    let view = GitSideBySideView()
+    view.theme = theme
+    return view
+  }
+
+  func updateNSView(_ view: GitSideBySideView, context: Context) {
+    view.theme = theme
+    let rows = GitSideRow.rows(lines)
+    if view.rows != rows { view.rows = rows }
+    view.onOpenInEditor = onOpenInEditor
+    view.needsDisplay = true
+  }
+
+  func sizeThatFits(_ proposal: ProposedViewSize, nsView: GitSideBySideView, context: Context) -> CGSize? {
+    CGSize(width: proposal.width ?? 600, height: CGFloat(GitSideRow.rows(lines).count) * nsView.lineHeight)
   }
 }

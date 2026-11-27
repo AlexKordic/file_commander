@@ -1,0 +1,205 @@
+{
+  "id": "editor_new_file",
+  "title": "A new file",
+  "order": 19,
+  "duration": 35,
+  "chapter": "editor",
+  "needs": {
+    "editor": true
+  },
+  "summary": "Shift+F4 names a new file in the folder and opens it in the editor; saving writes it there.",
+  "covers": {
+    "commands": [
+      "new_file"
+    ],
+    "anchors": [
+      "sheet.new-file.name"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/notes",
+        "right": "{home}/projects/website",
+        "focus": "left"
+      },
+      "id": "editor_new_file.a-78cdf98c9b-1",
+      "presentation": {
+        "id": "editor_new_file.introduction",
+        "title": "A new file",
+        "narration": "Shift+F four names a new file in the folder and opens it in the editor; saving writes it there.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Editor",
+      "id": "editor_new_file.a-33e07ec139-1"
+    },
+    {
+      "caption": "A new file",
+      "sub": "Shift+F4 asks for a name, creates the file in this folder and opens it in the editor",
+      "id": "editor_new_file.a-e1679d02f6-1",
+      "presentation": {
+        "id": "editor_new_file.a-new-file",
+        "title": "A new file",
+        "narration": "A new file. Shift+F four asks for a name, creates the file in this folder and opens it in the editor.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@new_file"
+      ],
+      "id": "editor_new_file.a-eaad4068f0-1"
+    },
+    {
+      "wait": {
+        "sheet": "new-file"
+      },
+      "id": "editor_new_file.a-787d6e1ab2-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "id": "editor_new_file.a-0be37b237d-1"
+    },
+    {
+      "highlight": "sheet.new-file.name",
+      "hold": 1200,
+      "id": "editor_new_file.a-1b20d5a885-1"
+    },
+    {
+      "type": "packing.txt",
+      "id": "editor_new_file.a-20d0727f37-1"
+    },
+    {
+      "keys": [
+        "Enter"
+      ],
+      "id": "editor_new_file.a-332a45bb8d-1"
+    },
+    {
+      "wait": {
+        "sheet": null
+      },
+      "timeout": 10,
+      "id": "editor_new_file.a-ddb985e2f8-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "running": true
+        }
+      },
+      "timeout": 25,
+      "id": "editor_new_file.a-4e658cd5d7-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "window": "main"
+        }
+      },
+      "timeout": 5,
+      "id": "editor_new_file.a-2de7a75908-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "contains": "packing.txt"
+        }
+      },
+      "timeout": 25,
+      "id": "editor_new_file.a-4455b21c13-1"
+    },
+    {
+      "caption": "Write and save",
+      "sub": "⌘S writes it to the folder it was created in",
+      "id": "editor_new_file.a-0a800a6b6f-1",
+      "presentation": {
+        "id": "editor_new_file.write-and-save",
+        "title": "Write and save",
+        "narration": "Write and save. Command S writes it to the folder it was created in.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "editor_type": "Camera, water, a hat",
+      "id": "editor_new_file.a-caea72b3f1-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "contains": "a hat"
+        }
+      },
+      "timeout": 10,
+      "id": "editor_new_file.a-d1168b10b9-1"
+    },
+    {
+      "editor_keys": [
+        "Cmd+S"
+      ],
+      "id": "editor_new_file.a-3841a45ad5-1"
+    },
+    {
+      "wait": {
+        "file": {
+          "path": "{home}/projects/notes/packing.txt",
+          "contains": "a hat"
+        }
+      },
+      "timeout": 15,
+      "id": "editor_new_file.a-eb98b1df2a-1"
+    },
+    {
+      "caption": "In the pane",
+      "sub": "Back in File Commander, the new file is in the folder",
+      "id": "editor_new_file.a-d122b308f5-1",
+      "presentation": {
+        "id": "editor_new_file.in-the-pane",
+        "title": "In the pane",
+        "narration": "In the pane. Back in File Commander, the new file is in the folder.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "editor_keys": [
+        "F10"
+      ],
+      "id": "editor_new_file.a-cc9ffb3357-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "running": false
+        }
+      },
+      "timeout": 10,
+      "id": "editor_new_file.a-df0d45c496-1"
+    },
+    {
+      "wait": {
+        "rows": {
+          "side": "left",
+          "contains": "packing.txt"
+        }
+      },
+      "timeout": 10,
+      "id": "editor_new_file.a-8e19ae7d33-1"
+    },
+    {
+      "pause": 1500,
+      "id": "editor_new_file.a-c25a6c3880-1"
+    },
+    {
+      "uncaption": true,
+      "id": "editor_new_file.a-4df2c52c18-1"
+    }
+  ]
+}

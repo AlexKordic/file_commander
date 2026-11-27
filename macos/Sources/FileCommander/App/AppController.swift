@@ -283,6 +283,48 @@ final class AppController {
 
   // MARK: Commands
 
+  /// filecommander:// links (fc git). One that arrives while the app is starting waits for the main window, so that the
+  /// window, its toolbar included, is built before the face changes.
+  @ObservationIgnored private var pendingURLs: [URL] = []
+  @ObservationIgnored private var mainWindowShown = false
+
+  /// The face the main window last drew, as it reports it, and a value its body reads so that it can be made to draw again.
+  @ObservationIgnored var windowMode: AppMode?
+  var windowRefresh = 0
+
+  func open(url: URL) {
+    Trace.write("url arrives \(mainWindowShown ? "" : "early ")\(url.absoluteString.prefix(80))")
+    guard mainWindowShown else { pendingURLs.append(url); return }
+    git.handle(url: url)
+    confirmWindowFace()
+  }
+
+  /// The main window appeared: links that came early are handled now.
+  func mainWindowAppeared() {
+    guard !mainWindowShown else { return }
+    // As explainers do: a second for the window's first layout and the workspace to settle.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+      guard let self else { return }
+      self.mainWindowShown = true
+      let urls = self.pendingURLs
+      self.pendingURLs = []
+      for url in urls { self.git.handle(url: url) }
+      if !urls.isEmpty { self.confirmWindowFace() }
+    }
+  }
+
+  /// When another app came to the front while File Commander was starting, the window can miss the first change of face:
+  /// the toolbar shows Git while the content still shows the panes (later changes are drawn). The window is made to draw
+  /// again until it shows the face the app is in.
+  private func confirmWindowFace(tries: Int = 0) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+      guard let self, self.windowMode != self.mode, tries < 10 else { return }
+      Trace.write("the window shows \(String(describing: self.windowMode)), not \(self.mode): drawn again")
+      self.windowRefresh += 1
+      self.confirmWindowFace(tries: tries + 1)
+    }
+  }
+
   /// Runs a command the way a key, a menu item, the palette or an explainer does.
   @discardableResult
   func run(_ id: String, keyEvent: NSEvent? = nil) -> Bool {
@@ -290,6 +332,15 @@ final class AppController {
     // Deduplicate the actual key being routed, rather than a previous event.
     let triggeringEvent = keyEvent ?? NSApp.currentEvent
     Trace.write("run \(id) sheet \(sheet?.id ?? "-") palette \(String(describing: paletteMode))")
+    // The palette's own Git entries: custom commands and saved searches (spec 17.6, 14.2).
+    if id.hasPrefix("gitcustom:") {
+      if let command = git.customCommands.first(where: { $0.id == id.dropFirst(10) }) { git.runCustom(command, git.selectionContext) }
+      return true
+    }
+    if id.hasPrefix("gitsearch:") {
+      if let saved = git.savedQueries.first(where: { $0.name == id.dropFirst(10) }) { git.search(saved.query) }
+      return true
+    }
     // A menu shortcut while the palette is open or a key is being captured: those keys are theirs.
     if triggeringEvent?.type == .keyDown, paletteMode != nil || rebinding != nil { return false }
     // Keys typed into the editor are the editor's, even when a menu has the same shortcut.
@@ -485,6 +536,7 @@ final class AppController {
   /// Leaves the Git view for the face it was shown from, or for `target`.
   func leaveGit(to target: AppMode? = nil) {
     guard gitShown else { return }
+    if Trace.enabled { Trace.write("leave git to \(String(describing: target)): " + Thread.callStackSymbols.dropFirst().prefix(8).map { $0.split(separator: " ").dropFirst(3).joined(separator: " ") }.joined(separator: " | ")) }
     let target = target ?? modeBeforeGit
     gitShown = false
     git.hidden()
@@ -526,6 +578,7 @@ final class AppController {
       glob = nil
       if gitShown {
         // The editor takes over from Git (Open in Editor, the switch key); the sidebar is already folded.
+        if Trace.enabled { Trace.write("editor takes over from git: " + Thread.callStackSymbols.dropFirst().prefix(8).map { $0.split(separator: " ").dropFirst(3).joined(separator: " ") }.joined(separator: " | ")) }
         gitShown = false
         git.hidden()
       } else {

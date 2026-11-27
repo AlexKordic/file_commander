@@ -348,12 +348,18 @@ final class TutorialCoordinator: ExplainerHost {
       if script.needs("git_changes") { try world.addGitChanges() }
       if script.needs("git_conflict") { try world.addGitConflict(git: app.git.program.path) }
       if script.needs("git_local_commits") { try world.addGitLocalCommits(git: app.git.program.path) }
+      if script.needs("git_mergetool") { try world.addGitMergeToolFiles() }
+      if script.needs("git_ssh") { setenv("FC_SSH_BIN", try world.addGitFakeSSH(), 1) }
     }
     Engine.setEndpointCommand(host: TutorialWorld.demoHost, command: world.demoSSH.path)
     if script.needs("editor") {
       let path = world.bin.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")
+      // Fresh's socket lives in XDG_RUNTIME_DIR, or under HOME, which here is too deep for a Unix socket's path: a short
+      // private folder of its own.
+      let runtime = "/tmp/fc-tutorial-\(getuid())"
+      try? FileManager.default.createDirectory(atPath: runtime, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
       app.engine.setEditorSession(store: world.profile.appendingPathComponent("editor_session.json").path,
-                                  environment: ["HOME=\(world.profile.path)", "PATH=\(path)",
+                                  environment: ["HOME=\(world.profile.path)", "PATH=\(path)", "XDG_RUNTIME_DIR=\(runtime)",
                                                 "XDG_CONFIG_HOME=\(world.profile.appendingPathComponent(".config").path)",
                                                 "XDG_DATA_HOME=\(world.profile.appendingPathComponent(".local/share").path)",
                                                 "XDG_STATE_HOME=\(world.profile.appendingPathComponent(".local/state").path)",
@@ -373,6 +379,7 @@ final class TutorialCoordinator: ExplainerHost {
     app.engine.setTransferRate(snapshot?.transferRate ?? 0, persist: false)
     app.editor.native.benchFrameDelay = 0
     if app.editor.running && script.needs("editor") { app.editor.detachAll() }
+    if script.needs("git_ssh") { unsetenv("FC_SSH_BIN") }
     if script.needs("git") {
       // The explainer's repository tabs go, and the window shows the files again.
       for tab in app.git.tabs where world.contains(tab.path) { app.git.close(tab.id) }
@@ -534,6 +541,17 @@ final class TutorialCoordinator: ExplainerHost {
       try await runner.waitFor("the folder to load", timeout: 10) { !app.engine.pane(side).loading }
     case "focus":
       app.focusPane(sideOf(v))
+    case "fc_git":
+      // What `fc git …` sends: filecommander://git?action=…, with the world's paths.
+      var components = URLComponents()
+      components.scheme = "filecommander"
+      components.host = "git"
+      var items: [URLQueryItem] = []
+      for key in ["action", "path", "cwd", "from", "to", "query", "base", "ours", "theirs", "merged", "result"] {
+        if let value = v[key]?.string { items.append(URLQueryItem(name: key, value: world.expand(value))) }
+      }
+      components.queryItems = items
+      if let url = components.url { app.git.handle(url: url) }
     case "cursor":
       let side = sideOf(v["side"])
       let name = v["name"]?.string ?? ""
@@ -912,7 +930,11 @@ final class TutorialCoordinator: ExplainerHost {
       if let unfolded = value["unfolded"]?.string, !git.state.unfolded.contains(where: { $0.hasSuffix(":" + unfolded) }) { return false }
       if let subject = value["head_subject"]?.string, git.headSubject != subject { return false }
       if let active = value["search_active"]?.bool, git.search.active != active { return false }
+      if let set = value["workflow"]?.bool, (git.workflow != nil) != set { return false }
       if let n = value["search_count"]?.number, !git.search.active || git.search.running || git.search.count != Int(n) { return false }
+      if let n = value["blame_lines"]?.number {
+        guard git.detailTab == .blame, let blame = git.blame(), blame.done, blame.lines.count == Int(n) else { return false }
+      }
       return true
     case "bookmark": return app.engine.bookmarks.contains { $0.title == value.string || $0.path.hasSuffix(value.string ?? "\u{0}") }
     case "no_bookmark": return !app.engine.bookmarks.contains { $0.title == value.string }

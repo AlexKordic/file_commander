@@ -1,7 +1,7 @@
 {
   "id": "git_history",
   "title": "Reading history",
-  "order": 31,
+  "order": 32,
   "duration": 60,
   "chapter": "git",
   "needs": {
@@ -16,6 +16,9 @@
       "git.status.log"
     ],
     "commands": [
+      "git_diff_style",
+      "git_pin",
+      "git_unfold_merges",
       "git_back",
       "git_forward",
       "git_go_head",
@@ -277,6 +280,38 @@
     {
       "pause": 500,
       "id": "git_history.a-2df379c034-1"
+    },
+    {
+      "caption": "Reading diffs",
+      "sub": "Unified or side by side, and Pin keeps a file's diff as a page of its own, in a tab over this area",
+      "id": "git_history.a-af877cad35-1",
+      "presentation": {
+        "id": "git_history.reading-diffs",
+        "title": "Reading diffs",
+        "narration": "Reading diffs. Unified or side by side, and Pin keeps a file's diff as a page of its own, in a tab over this area.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 1500,
+      "id": "git_history.a-c25a6c3880-2"
+    },
+    {
+      "caption": "Folded merges",
+      "sub": "A merge shows as one row; → unfolds the branch it brought in, and View › Unfold All Merges keeps them open",
+      "id": "git_history.a-f5f3810260-1",
+      "presentation": {
+        "id": "git_history.folded-merges",
+        "title": "Folded merges",
+        "narration": "Folded merges. A merge shows as one row; → unfolds the branch it brought in, and View › Unfold All Merges keeps them open.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 1800,
+      "id": "git_history.a-85c632065e-1"
     },
     {
       "uncaption": true,

@@ -144,7 +144,44 @@ std::string snapshot(GitContext& context, uint64_t repo, const RepoPaths& paths,
   std::vector<std::string> kept;
   std::vector<std::string> modes;
   int64_t                  total = 0;
-  for (const auto& file : files) {
+  if (auto where = split_host(work); !where.host.empty()) {
+    // On a host: one call lists each file (folders by their files) with its kind, size and whether it is executable.
+    std::string script = "cd " + sh_quote(where.path) + " || exit 1; for f in";
+    for (const auto& file : files) script += " " + sh_quote(file);
+    script += "; do if [ -L \"$f\" ]; then printf 'L\\t0\\t0\\t%s\\n' \"$f\"; elif [ -f \"$f\" ]; then x=0; [ -x \"$f\" ] && x=1;"
+              " printf 'F\\t%s\\t%s\\t%s\\n' \"$(wc -c < \"$f\" | tr -d ' ')\" \"$x\" \"$f\";"
+              " elif [ -d \"$f\" ]; then find \"$f\" -type f | while IFS= read -r g; do x=0; [ -x \"$g\" ] && x=1;"
+              " printf 'F\\t%s\\t%s\\t%s\\n' \"$(wc -c < \"$g\" | tr -d ' ')\" \"$x\" \"$g\"; done; fi; done";
+    ProcessSpec spec;
+    spec.argv = ssh_prefix(where.host);
+    spec.argv.push_back(script);
+    spec.timeout = std::chrono::seconds(60);
+    auto listed  = run_process(spec);
+    for (const auto& line : split_lines(listed.out)) {
+      auto a = line.find('\t'), b = line.find('\t', a + 1), c = line.find('\t', b + 1);
+      if (a == std::string::npos || b == std::string::npos || c == std::string::npos) continue;
+      auto    kind = line.substr(0, a);
+      int64_t size = 0;
+      try {
+        size = std::stoll(line.substr(a + 1, b - a - 1));
+      } catch (...) {}
+      auto rel = line.substr(c + 1);
+      while (rel.rfind("./", 0) == 0) rel = rel.substr(2);
+      if (kind == "L") {
+        kept.push_back(rel);
+        modes.push_back("120000");
+        continue;
+      }
+      if (size > limits.file_bytes || total + size > limits.total_bytes) {
+        skipped.push_back(rel);
+        continue;
+      }
+      total += size;
+      kept.push_back(rel);
+      modes.push_back(line.substr(b + 1, c - b - 1) == "1" ? "100755" : "100644");
+    }
+  }
+  for (const auto& file : is_on_host(work) ? std::vector<std::string>{} : files) {
     struct stat st {};
     auto full = work + "/" + file;
     if (::lstat(full.c_str(), &st) != 0) continue;  // Nothing on disk to keep (a deleted file comes back from the index).
@@ -197,11 +234,22 @@ std::string snapshot(GitContext& context, uint64_t repo, const RepoPaths& paths,
     error = "Couldn't keep a copy of the files";
     return {};
   }
-  auto index = paths.git_dir + "/fc-snapshot-index-" + std::to_string(::getpid()) + "-" + std::to_string(++counter);
+  // The temporary index lives in the Git directory, as the host sees it when the repository is on one.
+  auto index_at = paths.git_dir + "/fc-snapshot-index-" + std::to_string(::getpid()) + "-" + std::to_string(++counter);
+  auto index    = split_host(index_at).path;
   struct Remove {
     std::string path;
-    ~Remove() { ::unlink(path.c_str()); }
-  } remove{index};
+    ~Remove() {
+      if (is_on_host(path)) {
+        std::string error;
+        auto        where = split_host(path);
+        auto        slash = where.path.rfind('/');
+        remove_below(on_host(where.host, where.path.substr(0, slash)), {where.path.substr(slash + 1)}, error);
+      } else {
+        ::unlink(path.c_str());
+      }
+    }
+  } remove{index_at};
   GitCommand update;
   update.cwd        = work;
   update.read       = false;

@@ -18,6 +18,7 @@
 #include "git_search.hpp"
 #include "git_service.hpp"
 #include "fc_engine.hpp"
+using fce::GitBlameRun;
 #include "support/contracts.hpp"
 #include "ui_dispatcher.hpp"
 
@@ -548,6 +549,33 @@ void history() {
   repo->set_history_options(hide);
   pump(dispatcher, [&] { return repo->history().complete && repo->refs().loaded; }, "hidden history");
   for (const auto& c : repo->history().commits) require(c.record.subject != "Secret", "a hidden branch stays out of the graph");
+  // Folded merges (spec 5.3): the merge hides its side branch unless a reference points there or it is unfolded.
+  world.run(dir, {"branch", "-D", "feature"});
+  world.run(dir, {"branch", "-D", "hidden-work"});
+  repo->refresh(RefreshAll);  // No service here to turn the watcher's events into refreshes.
+  pump(dispatcher, [&] {
+    for (const auto& r : repo->refs().refs)
+      if (r.full == "refs/heads/feature") return false;
+    return true;
+  }, "the deleted branch leaves the references");
+  HistoryOptions folded;
+  folded.fold_merges = true;
+  repo->set_history_options(folded);
+  auto subjects = [&] {
+    std::set<std::string> out;
+    for (const auto& c : repo->history().commits) out.insert(c.record.subject);
+    return out;
+  };
+  pump(dispatcher, [&] { return repo->history().complete && !subjects().count("Feature work") && subjects().count("Merge feature"); },
+       "the side branch is folded away");
+  for (const auto& c : repo->history().commits)
+    if (c.record.subject == "Merge feature") require(c.folded, "the merge says it is folded");
+  require(subjects().count("Main work") && subjects().count("Initial commit"), "the mainline stays");
+  for (const auto& c : repo->history().commits)
+    if (c.record.subject == "Merge feature") folded.unfolded = {c.record.oid};
+  require(!folded.unfolded.empty(), "the merge is in the folded history");
+  repo->set_history_options(folded);
+  pump(dispatcher, [&] { return repo->history().complete && subjects().count("Feature work"); }, "unfolded, the side branch is back");
   repo->stop();
 }
 
@@ -974,10 +1002,13 @@ void undo() {
       return mine.has_value();
     }, what + " finishes");
     // Let the refresh after the action land.
+    auto waited = std::chrono::steady_clock::now();
     for (int i = 0; i < 400 && (fce::git_repo(tab).busy || fce::git_repo(tab).refreshing); ++i) {
       fce::drain();
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
+    if (std::getenv("FC_TEST_TIMING"))
+      std::cerr << what << ": refresh " << std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - waited).count() << " ms\n";
     fce::drain();
     return *mine;
   };
@@ -1338,6 +1369,302 @@ void search() {
   require(run("/^(Fix|Add) /") == "Fix the return value|Add lanes", "a regular expression on the subject: " + run("/^(Fix|Add) /"));
 }
 
+// Spec 15.2: blame of the working tree and of a commit, filled in as git reports it.
+void blame() {
+  GitWorld world;
+  auto     dir = world.repo();
+  auto commit = [&](const std::string& who, const std::string& message) {
+    ProcessSpec spec;
+    spec.argv = {world.git, "-C", dir.native(), "-c", "user.name=" + who, "-c", "user.email=" + lower_ascii(who) + "@example.org", "commit", "-qam", message};
+    require(run_process(spec).ok(), "commit " + message);
+  };
+  write(dir / "app.cpp", "int main() {\n  return 0;\n}\n// by ivo\n");
+  commit("Ivo", "Ivo's line");
+  write(dir / "app.cpp", "int main() {\n  return 3;\n}\n// by ivo\n");
+  commit("Ana", "Return three");
+  write(dir / "picture.bin", std::string("\x89PNG\0\0\0", 7));
+  world.run(dir, {"add", "picture.bin"});
+  commit("Ana", "A picture");
+  write(dir / "app.cpp", "int main() {\n  return 3;\n}\n// by ivo\n// not committed\n");
+  setenv("XDG_CONFIG_HOME", (world / "config").c_str(), 1);
+  fce::StartOptions options;
+  options.left = options.right = dir.native();
+  options.restore              = false;
+  options.recovery             = false;
+  require(fce::start(options).ok, "engine start");
+  struct Stop {
+    ~Stop() { fce::stop(); }
+  } stop;
+  auto settle = [&](auto predicate, const std::string& message) {
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!predicate() && std::chrono::steady_clock::now() < end) {
+      fce::drain();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    fce::drain();
+    require(predicate(), message);
+  };
+  fce::git_configure("", {}, "", "");
+  settle([] { return fce::git_program().ready; }, "git found");
+  auto tab = fce::git_open(dir.native(), true);
+  settle([&] { return fce::git_repo(tab).loaded; }, "repository opened");
+  // The working tree: the uncommitted line, Ana's change, Ivo's line, the initial lines.
+  auto key = fce::git_request_blame(tab, "app.cpp", "", false, false, true, false);
+  settle([&] { return fce::git_blame(tab, key).done; }, "the working tree's blame finishes");
+  auto b = fce::git_blame(tab, key);
+  require(!b.failed && b.lines.size() == 5, "five lines: " + b.error);
+  std::vector<std::string> who(5);
+  int64_t covered = 0;
+  for (const auto& run : b.runs) {
+    require(run.commit >= 0, "every run names its commit");
+    const auto& c = b.commits[size_t(run.commit)];
+    for (int64_t i = run.start; i < run.start + run.count; ++i) who[size_t(i)] = c.uncommitted ? "uncommitted" : c.author;
+    covered += run.count;
+  }
+  require(covered == 5, "the runs cover every line");
+  require(who[0] == "Ana Test" && who[1] == "Ana" && who[3] == "Ivo" && who[4] == "uncommitted",
+          "who changed each line: " + who[0] + "," + who[1] + "," + who[2] + "," + who[3] + "," + who[4]);
+  // Blame Before This Change: the run of line 2 knows its parent version.
+  const GitBlameRun* second = nullptr;
+  for (const auto& run : b.runs)
+    if (run.start <= 1 && 1 < run.start + run.count) second = &run;
+  require(second && !second->previous_oid.empty() && second->previous_path == "app.cpp", "line 2 has a version before its change");
+  auto before = fce::git_request_blame(tab, second->previous_path, second->previous_oid, false, false, true, false);
+  settle([&] { return fce::git_blame(tab, before).done; }, "the earlier blame finishes");
+  auto earlier = fce::git_blame(tab, before);
+  require(earlier.lines.size() == 4 && earlier.lines[1] == "  return 0;", "the file as it was before");
+  // A binary file is refused in words.
+  auto picture = fce::git_request_blame(tab, "picture.bin", "", false, false, true, false);
+  settle([&] { return fce::git_blame(tab, picture).failed; }, "binary refused");
+  require(fce::git_blame(tab, picture).binary, "as a binary file");
+}
+
+// Spec 15.3: the tree at a commit: copies of a file or folder as of a commit, restoring a version, comparing with the working tree.
+void tree() {
+  GitWorld world;
+  auto     dir = world.repo();
+  fs::create_directories(dir / "docs" / "deep");
+  write(dir / "docs" / "a.md", "A, first\n");
+  write(dir / "docs" / "deep" / "b.md", "B, first\n");
+  world.run(dir, {"add", "."});
+  world.run(dir, {"commit", "-qm", "Docs"});
+  auto first = world.run(dir, {"rev-parse", "HEAD"}).substr(0, 40);
+  write(dir / "docs" / "a.md", "A, second\n");
+  world.run(dir, {"commit", "-qam", "Second"});
+  write(dir / "docs" / "a.md", "A, uncommitted\n");
+  setenv("XDG_CONFIG_HOME", (world / "config").c_str(), 1);
+  fce::StartOptions options;
+  options.left = options.right = dir.native();
+  options.restore              = false;
+  options.recovery             = false;
+  require(fce::start(options).ok, "engine start");
+  struct Stop {
+    ~Stop() { fce::stop(); }
+  } stop;
+  auto settle = [&](auto predicate, const std::string& message) {
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!predicate() && std::chrono::steady_clock::now() < end) {
+      fce::drain();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    fce::drain();
+    require(predicate(), message);
+  };
+  fce::git_configure("", {}, "", "");
+  settle([] { return fce::git_program().ready; }, "git found");
+  auto tab = fce::git_open(dir.native(), true);
+  settle([&] { return fce::git_repo(tab).loaded; }, "repository opened");
+  auto finish = [&](uint64_t id, const std::string& what) {
+    require(id != 0, what + " starts");
+    std::optional<fce::GitActionResult> mine;
+    settle([&] {
+      for (auto& r : fce::git_take_results())
+        if (r.id == id) mine = r;
+      return mine.has_value();
+    }, what + " finishes");
+    require(mine->ok, what + ": " + mine->message + " " + mine->output);
+    for (int i = 0; i < 400 && (fce::git_repo(tab).busy || fce::git_repo(tab).refreshing); ++i) {
+      fce::drain();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  };
+  auto read = [](const Filepath& file) {
+    std::ifstream     in(file.native(), std::ios::binary);
+    std::stringstream s;
+    s << in.rdbuf();
+    return s.str();
+  };
+  auto out = world / "out";
+  fs::create_directories(out);
+  finish(fce::git_save_version(tab, first, "docs/a.md", (out / "a.md").native()), "save a file");
+  require(read(out / "a.md") == "A, first\n", "the file as of the first commit");
+  finish(fce::git_save_version(tab, first, "docs", (out / "docs").native()), "save a folder");
+  require(read(out / "docs" / "a.md") == "A, first\n" && read(out / "docs" / "deep" / "b.md") == "B, first\n", "the folder with everything below");
+  // Compare with Working Tree: the first commit against the file as it is now.
+  fce::GitDiffQuery compare;
+  compare.kind = 4;
+  compare.base = first;
+  compare.path = "docs/a.md";
+  auto key     = fce::git_request_diff(tab, compare);
+  settle([&] { return fce::git_diff(tab, key).loaded; }, "the comparison loads");
+  auto diff = fce::git_diff(tab, key);
+  require(diff.text.find("-A, first") != std::string::npos && diff.text.find("+A, uncommitted") != std::string::npos, "first against now: " + diff.text);
+  // Restore This Version keeps a copy; undo brings back the uncommitted text, redo the version again.
+  finish(fce::git_restore_version(tab, first, "docs/a.md"), "restore");
+  require(read(dir / "docs" / "a.md") == "A, first\n", "the version is in the working tree");
+  finish(fce::git_undo(tab), "undo the restore");
+  require(read(dir / "docs" / "a.md") == "A, uncommitted\n", "undo brings the uncommitted text back");
+  finish(fce::git_redo(tab), "redo the restore");
+  require(read(dir / "docs" / "a.md") == "A, first\n", "redo restores the version again");
+}
+
+// Spec 20.6: a repository on an SSH host, through a stand-in ssh that runs the command here as sshd would.
+void remote() {
+  GitWorld world;
+  auto     dir  = world.repo();
+  auto     fake = world / "fake-ssh";
+  write(fake, "#!/bin/sh\n"
+              "# Drops the options and the host, then runs the remote command with sh -c, as sshd does.\n"
+              "while [ $# -gt 0 ]; do case \"$1\" in -o) shift 2;; -T) shift;; --) shift; break;; *) shift;; esac; done\n"
+              "exec /bin/sh -c \"$*\"\n");
+  fs::permissions(fake, fs::perms::owner_all);
+  setenv("FC_SSH_BIN", fake.c_str(), 1);
+  setenv("XDG_CONFIG_HOME", (world / "config").c_str(), 1);
+  fce::StartOptions options;
+  options.left = options.right = dir.native();
+  options.restore              = false;
+  options.recovery             = false;
+  require(fce::start(options).ok, "engine start");
+  struct Stop {
+    ~Stop() {
+      fce::stop();
+      unsetenv("FC_SSH_BIN");
+    }
+  } stop;
+  auto settle = [&](auto predicate, const std::string& message, int seconds = 30) {
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+    while (!predicate() && std::chrono::steady_clock::now() < end) {
+      fce::drain();
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    fce::drain();
+    require(predicate(), message);
+  };
+  uint64_t tab = 0;
+  auto finish = [&](uint64_t id, const std::string& what) {
+    require(id != 0, what + " starts");
+    std::optional<fce::GitActionResult> mine;
+    settle([&] {
+      for (auto& r : fce::git_take_results())
+        if (r.id == id) mine = r;
+      return mine.has_value();
+    }, what + " finishes");
+    require(mine->ok, what + ": " + mine->message + " " + mine->output);
+    // The refresh after the action, as the list shows it.
+    settle([&] { return !fce::git_repo(tab).busy && !fce::git_repo(tab).refreshing; }, what + " is read again");
+  };
+  fce::git_configure("", {}, "", "");
+  settle([] { return fce::git_program().ready; }, "git found");
+  const std::string host = "ssh://testhost" + dir.native();
+  tab = fce::git_open(host, true);
+  settle([&] { return fce::git_repo(tab).loaded; }, "the repository on the host opens: " + fce::git_repo(tab).status_error);
+  auto info = fce::git_repo(tab);
+  // git reports the host's real path (/private/var/… for /var/… here).
+  require(info.path == "ssh://testhost" + fs::canonical(dir).native() && info.branch == "main", "its path keeps the host: " + info.path);
+  require(info.git_dir.rfind("ssh://testhost/", 0) == 0, "and so does its Git directory: " + info.git_dir);
+  settle([&] { return fce::git_history_state(tab).complete && fce::git_history_state(tab).count == 1; }, "its history");
+  // A change is seen by polling, staged and committed there.
+  write(dir / "app.cpp", "int main() {\n  return 9;\n}\n");
+  settle([&] { return fce::git_repo(tab).unstaged == 1; }, "polling sees the change", 20);
+  finish(fce::git_stage(tab, {"app.cpp"}), "stage on the host");
+  require(fce::git_repo(tab).staged == 1, "staged");
+  fce::GitCommitOptions o;
+  o.message = "Nine on the host\n";
+  finish(fce::git_commit_changes(tab, o), "commit on the host");
+  require(world.run(dir, {"log", "-1", "--format=%s"}) == "Nine on the host\n", "the commit is there");
+  // Blame of the working tree reads the file over the connection.
+  auto key = fce::git_request_blame(tab, "app.cpp", "", false, false, true, false);
+  settle([&] { return fce::git_blame(tab, key).done; }, "blame on the host");
+  require(fce::git_blame(tab, key).lines.size() == 3, "blame has the file's lines");
+  // Discard keeps a snapshot (made there) and undo brings the text back.
+  write(dir / "app.cpp", "int main() {\n  return 10;\n}\n");
+  settle([&] { return fce::git_repo(tab).unstaged == 1; }, "the next change", 20);
+  bool seen = false;
+  for (const auto& c : fce::git_changes(tab)) seen |= c.path == "app.cpp";
+  require(seen, "the change is listed");
+  finish(fce::git_discard(tab, {"app.cpp"}), "discard on the host");
+  require(world.run(dir, {"show", "HEAD:app.cpp"}) == "int main() {\n  return 9;\n}\n", "HEAD unchanged");
+  finish(fce::git_undo(tab), "undo the discard");
+  std::ifstream     in((dir / "app.cpp").native());
+  std::stringstream s;
+  s << in.rdbuf();
+  require(s.str() == "int main() {\n  return 10;\n}\n", "the discarded text is back: " + s.str());
+  // History edits on the host: a squash, through a shell script written to the host's Git directory.
+  world.run(dir, {"commit", "-qam", "Ten"});
+  world.run(dir, {"commit", "-q", "--allow-empty", "-m", "Empty one"});
+  settle([&] { return fce::git_history_state(tab).complete && fce::git_history_rows(tab, 0, 1).size() == 1 &&
+                      fce::git_history_rows(tab, 0, 1)[0].subject == "Empty one"; }, "the new commits are listed", 20);
+  auto rows  = fce::git_history_rows(tab, 0, 3);
+  auto todo  = "pick " + rows[1].oid + "\nsquash " + rows[0].oid + "\n";
+  finish(fce::git_rewrite(tab, "Squash", rows[2].oid, todo, {rows[0].oid}, {"Ten, squashed on the host\n"}, false, false, false), "squash on the host");
+  require(world.run(dir, {"log", "-1", "--format=%s"}) == "Ten, squashed on the host\n", "the squash with its message: " + world.run(dir, {"log", "-2", "--format=%s"}));
+  for (auto it = fs::directory_iterator(dir / ".git"); it != fs::directory_iterator(); ++it)
+    require(it->path().filename().native().rfind("fc-rewrite-", 0) != 0, "the helper's folder is removed from the Git directory");
+  // The planner on a range with a merge: git builds the list (--rebase-merges) and the helper changes the actions.
+  auto before = world.run(dir, {"rev-parse", "HEAD"}).substr(0, 40);
+  world.run(dir, {"switch", "-q", "-c", "side"});
+  write(dir / "side.txt", "side\n");
+  world.run(dir, {"add", "side.txt"});
+  world.run(dir, {"commit", "-qm", "Side work"});
+  world.run(dir, {"switch", "-q", "main"});
+  world.run(dir, {"merge", "-q", "--no-ff", "-m", "Merge side", "side"});
+  write(dir / "after.txt", "after\n");
+  world.run(dir, {"add", "after.txt"});
+  world.run(dir, {"commit", "-qm", "After the merge"});
+  auto after = world.run(dir, {"rev-parse", "HEAD"}).substr(0, 40);
+  settle([&] { return fce::git_repo(tab).head_oid == after; }, "the new commits are read", 20);
+  finish(fce::git_rewrite(tab, "Reword", before, after + " reword\n", {after}, {"After the merge, reworded\n"}, false, false, false, true),
+         "reword past a merge on the host");
+  require(world.run(dir, {"log", "-1", "--format=%s"}) == "After the merge, reworded\n", "the reword: " + world.run(dir, {"log", "-3", "--format=%s"}));
+  require(world.run(dir, {"rev-list", "--merges", "--count", before + "..HEAD"}) == "1\n", "the merge is kept");
+  world.run(dir, {"branch", "-D", "side"});
+  // A merge that stops: the operation is read through one call.
+  world.run(dir, {"switch", "-q", "feature"});
+  write(dir / "app.cpp", "int main() {\n  return 11;\n}\n");
+  world.run(dir, {"commit", "-qam", "Eleven"});
+  world.run(dir, {"switch", "-q", "main"});
+  ProcessSpec merge;
+  merge.argv = {world.git, "-C", dir.native(), "merge", "feature"};
+  run_process(merge);
+  settle([&] { return fce::git_repo(tab).operation == "merge" && fce::git_repo(tab).conflicted == 1; }, "the merge in progress is read", 20);
+}
+
+// Spec 13.3: the merge in blocks, the changes that merged by themselves told apart from the conflicts.
+void merge3() {
+  GitWorld   world;
+  auto       dir = world / "merge3";
+  fs::create_directories(dir);
+  const std::string base = "a\nb\nc\nd\ne\nf\ng\n", ours = "a\nB\nc\nd\ne\nF1\ng\n", theirs = "a\nb\nc\nd\ne\nF2\ng\nh\n";
+  write(dir / "base", base);
+  write(dir / "ours", ours);
+  write(dir / "theirs", theirs);
+  auto diff = [&](const char* other) {
+    ProcessSpec spec;
+    spec.argv = {world.git, "diff", "--no-index", "--no-color", "-U0", (dir / "base").native(), (dir / other).native()};
+    return run_process(spec).out;
+  };
+  auto blocks = three_way_blocks(base, ours, theirs, diff("ours"), diff("theirs"));
+  std::string shape;
+  for (const auto& b : blocks) shape += b.conflict ? "[conflict:" + b.ours + "|" + b.theirs + "]" : b.side.empty() ? b.text : "<" + b.side + ":" + b.text + ">";
+  require(shape == "a\n<ours:B\n>c\nd\ne\n[conflict:F1\n|F2\n]g\n<theirs:h\n>", "the blocks: " + shape);
+  ProcessSpec merge;
+  merge.argv = {world.git, "merge-file", "-p", (dir / "ours").native(), (dir / "base").native(), (dir / "theirs").native()};
+  require(run_process(merge).exit_code == 1, "git merge-file finds the same one conflict");
+  // Both sides making the same change merges by itself too.
+  auto same = three_way_blocks("x\n", "y\n", "y\n", "@@ -1 +1 @@\n-x\n+y\n", "@@ -1 +1 @@\n-x\n+y\n");
+  require(same.size() == 1 && !same[0].conflict && same[0].side == "both" && same[0].text == "y\n", "the same change on both sides");
+}
+
 int main(int argc, char** argv) {
   try {
     // One case, several, or all of them.
@@ -1373,7 +1700,7 @@ int main(int argc, char** argv) {
     found = true;                      \
   }
       RUN(process) RUN(program) RUN(parse) RUN(discover) RUN(status) RUN(refs) RUN(log) RUN(watch) RUN(service) RUN(graph) RUN(history)
-      RUN(commit) RUN(diff) RUN(patch) RUN(snapshots) RUN(search) RUN_ENGINE(rewrite) RUN_ENGINE(undo) RUN_ENGINE(apply)
+      RUN(commit) RUN(diff) RUN(patch) RUN(snapshots) RUN(search) RUN(merge3) RUN_ENGINE(rewrite) RUN_ENGINE(undo) RUN_ENGINE(apply) RUN_ENGINE(blame) RUN_ENGINE(tree) RUN_ENGINE(remote)
       require(found, "unknown git case " + name);
     }
   } catch (const std::exception& e) {

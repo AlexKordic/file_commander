@@ -1,7 +1,7 @@
 {
   "id": "editor_terminal",
   "title": "The editor as a terminal",
-  "order": 23,
+  "order": 24,
   "duration": 45,
   "chapter": "editor",
   "needs": {

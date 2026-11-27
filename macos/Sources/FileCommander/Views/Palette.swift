@@ -40,7 +40,16 @@ struct CommandList: View {
   /// The commands of the shown face: Git's while Git is shown, the panes' otherwise.
   private func matches(_ query: String) -> [String] {
     let scopes = Keymap.scopes(for: app.mode)
-    return app.engine.palette(query).filter { scopes.contains(app.engine.command($0)?.scope ?? "global") }
+    var ids = app.engine.palette(query).filter { scopes.contains(app.engine.command($0)?.scope ?? "global") }
+    if app.gitShown { ids.removeAll { app.git.workflowHidden($0) } }
+    if app.gitShown {
+      // Custom commands as "Git: title" and saved searches as "Search: name".
+      let words = query.lowercased().split(separator: " ")
+      func fits(_ title: String) -> Bool { words.allSatisfy { title.lowercased().contains($0) } }
+      ids += app.git.customCommands(where: "palette", app.git.selectionContext).filter { fits("Git: " + $0.title) }.map { "gitcustom:" + $0.id }
+      ids += app.git.savedQueries.filter { fits("Search: " + $0.name) }.map { "gitsearch:" + $0.name }
+    }
+    return ids
   }
 
   var body: some View {
@@ -113,10 +122,12 @@ struct CommandRow: View {
 
   var body: some View {
     let command = app.engine.command(id)
+    let custom = id.hasPrefix("gitcustom:") ? app.git.customCommands.first { $0.id == id.dropFirst(10) } : nil
+    let saved = id.hasPrefix("gitsearch:") ? app.git.savedQueries.first { $0.name == id.dropFirst(10) } : nil
     HStack(spacing: 10) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(command?.title ?? id).font(app.theme.font("palette.row"))
-        Text(command?.help ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        Text(custom.map { "Git: " + $0.title } ?? saved.map { "Search: " + $0.name } ?? command?.title ?? id).font(app.theme.font("palette.row"))
+        Text(custom.map { "git " + $0.run.joined(separator: " ") } ?? saved?.query ?? command?.help ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
       }
       Spacer()
       Text(command?.menu ?? "").font(.caption).foregroundStyle(.tertiary)

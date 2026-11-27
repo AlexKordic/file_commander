@@ -24,8 +24,7 @@ FC yet, start with the [README](../README.md). For all keys on one page, see
 - [What copy and move preserve](#what-copy-and-move-preserve)
 - [Limitations](#limitations)
 
-Related guides: [SSH locations](ssh.md), [the editor](editor.md),
-[Lua scripting](scripting.md), [the macOS app](macos_app.md).
+Related guides: [SSH locations](ssh.md), [the editor](editor.md), [Git](git.md), [Lua scripting](scripting.md), [the macOS app](macos_app.md).
 
 ## Start FC
 

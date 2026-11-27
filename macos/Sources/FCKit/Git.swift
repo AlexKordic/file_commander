@@ -222,6 +222,8 @@ public struct GitHistoryRow: Hashable, Sendable, Identifiable {
   public var refs: [String] = []
   public var parentOIDs: [String] = []
   public var isHead = false
+  /// A merge whose side branch is folded away (spec 5.3).
+  public var folded = false
   public var id: String { oid }
   public init() {}
 }
@@ -370,6 +372,7 @@ public extension Engine {
       }
       row.refs = Engine.strings(r.refs)
       row.parentOIDs = Engine.strings(r.parent_oids)
+      row.folded = r.folded
       row.isHead = r.head
       return row
     }
@@ -378,6 +381,11 @@ public extension Engine {
   func gitHistoryIndex(_ tab: UInt64, oid: String) -> Int? {
     let index = fce.git_history_index(tab, std.string(oid))
     return index < 0 ? nil : Int(index)
+  }
+
+  func gitSetHistoryFolding(_ tab: UInt64, fold: Bool, unfolded: [String]) {
+    fce.git_set_history_folding(tab, fold, Engine.cxx(unfolded))
+    drain()
   }
 
   func gitSetHistoryOptions(_ tab: UInt64, order: Int, limit: Int, firstParent: Bool, currentOnly: Bool, hidden: [String]) {
@@ -664,6 +672,8 @@ public struct GitRead: Equatable, Sendable {
 public struct GitConflictBlock: Hashable, Sendable {
   public var conflict = false
   public var text = "", ours = "", base = "", theirs = ""
+  /// A change that merged by itself: "ours", "theirs" or "both"; empty for text neither side changed.
+  public var side = ""
 }
 
 public struct GitConflict: Equatable, Sendable {
@@ -679,6 +689,11 @@ public struct GitConflict: Equatable, Sendable {
 public extension Engine {
   func gitRequestConflict(_ tab: UInt64, path: String) { fce.git_request_conflict(tab, std.string(path)) }
 
+  /// fc git mergetool: three files, read with gitConflict(tab, path: merged).
+  func gitRequestConflictFiles(_ tab: UInt64, base: String, ours: String, theirs: String, merged: String) {
+    fce.git_request_conflict_files(tab, std.string(base), std.string(ours), std.string(theirs), std.string(merged))
+  }
+
   func gitConflict(_ tab: UInt64, path: String) -> GitConflict {
     let c = fce.git_conflict(tab, std.string(path))
     var conflict = GitConflict()
@@ -687,10 +702,23 @@ public extension Engine {
     conflict.binary = c.binary
     conflict.error = String(c.error)
     conflict.path = String(c.path)
-    conflict.blocks = c.blocks.map { GitConflictBlock(conflict: $0.conflict, text: String($0.text), ours: String($0.ours), base: String($0.base), theirs: String($0.theirs)) }
+    conflict.blocks = c.blocks.map { GitConflictBlock(conflict: $0.conflict, text: String($0.text), ours: String($0.ours), base: String($0.base), theirs: String($0.theirs), side: String($0.side)) }
     conflict.edited = c.edited
-    conflict.fileBlocks = c.file_blocks.map { GitConflictBlock(conflict: $0.conflict, text: String($0.text), ours: String($0.ours), base: String($0.base), theirs: String($0.theirs)) }
+    conflict.fileBlocks = c.file_blocks.map { GitConflictBlock(conflict: $0.conflict, text: String($0.text), ours: String($0.ours), base: String($0.base), theirs: String($0.theirs), side: String($0.side)) }
     return conflict
+  }
+
+  /// A file or folder as of `rev`, written to `destination` (spec 15.3).
+  @discardableResult func gitSaveVersion(_ tab: UInt64, rev: String, path: String, destination: String) -> UInt64 {
+    let id = fce.git_save_version(tab, std.string(rev), std.string(path), std.string(destination))
+    drain()
+    return id
+  }
+
+  @discardableResult func gitRestoreVersion(_ tab: UInt64, rev: String, path: String) -> UInt64 {
+    let id = fce.git_restore_version(tab, std.string(rev), std.string(path))
+    drain()
+    return id
   }
 
   @discardableResult func gitSaveResolution(_ tab: UInt64, path: String, text: String, stage: Bool) -> UInt64 {
@@ -708,15 +736,17 @@ public extension Engine {
 
   /// An interactive rebase with a prepared to-do list; each message goes with the commit git asks at (spec 12.3).
   @discardableResult func gitRewrite(_ tab: UInt64, name: String, base: String, todo: String, messageKeys: [String], messages: [String],
-                                     autostash: Bool, editContents: Bool, updateRefs: Bool) -> UInt64 {
+                                     autostash: Bool, editContents: Bool, updateRefs: Bool, keepMerges: Bool = false) -> UInt64 {
     let id = fce.git_rewrite(tab, std.string(name), std.string(base), std.string(todo), Engine.cxx(messageKeys), Engine.cxx(messages), autostash,
-                             editContents, updateRefs)
+                             editContents, updateRefs, keepMerges)
     drain()
     return id
   }
 
   /// A read-only command for a preview: returns its key; the answer comes with `gitRead`.
   func gitRequestRead(_ tab: UInt64, args: [String]) -> String { String(fce.git_request_read(tab, Engine.cxx(args))) }
+  /// The same, read again whenever the working tree or the references change.
+  func gitRequestReadLive(_ tab: UInt64, args: [String]) -> String { String(fce.git_request_read_live(tab, Engine.cxx(args))) }
 
   func gitRead(_ tab: UInt64, key: String) -> GitRead {
     let r = fce.git_read(tab, std.string(key))
@@ -800,5 +830,99 @@ public extension Engine {
 
   func gitSearchPeople(_ tab: UInt64, prefix: String, committers: Bool) -> [String] {
     Engine.strings(fce.git_search_people(tab, std.string(prefix), committers))
+  }
+}
+
+// MARK: - Blame (spec 15.2)
+
+public struct GitBlameCommit: Hashable, Sendable {
+  public var oid = "", author = "", email = "", summary = ""
+  public var time: Int64 = 0
+  public var uncommitted = false
+}
+
+public struct GitBlameRun: Hashable, Sendable {
+  public var start = 0, count = 0, commit = -1, sourceLine = 0
+  public var filename = "", previousOID = "", previousPath = ""
+}
+
+public struct GitBlame: Equatable, Sendable {
+  public var loaded = false, done = false, failed = false, binary = false
+  public var error = "", path = "", rev = ""
+  public var lines: [String] = []
+  public var runs: [GitBlameRun] = []
+  public var commits: [GitBlameCommit] = []
+  public var version: UInt64 = 0
+  public init() {}
+}
+
+public extension Engine {
+  func gitRequestBlame(_ tab: UInt64, path: String, rev: String, ignoreWhitespace: Bool, followMoves: Bool, skipListed: Bool, reload: Bool) -> String {
+    let key = String(fce.git_request_blame(tab, std.string(path), std.string(rev), ignoreWhitespace, followMoves, skipListed, reload))
+    if reload { drain() }
+    return key
+  }
+
+  func gitBlame(_ tab: UInt64, key: String) -> GitBlame {
+    // The whole document is copied only when it changed.
+    let version = fce.git_blame_version(tab, std.string(key))
+    if let cached = blameCache[key], cached.version == version { return cached }
+    let b = fce.git_blame(tab, std.string(key))
+    var out = GitBlame()
+    out.loaded = b.loaded
+    out.done = b.done
+    out.failed = b.failed
+    out.binary = b.binary
+    out.error = String(b.error)
+    out.path = String(b.path)
+    out.rev = String(b.rev)
+    out.lines = Engine.strings(b.lines)
+    out.runs = b.runs.map {
+      GitBlameRun(start: Int($0.start), count: Int($0.count), commit: Int($0.commit), sourceLine: Int($0.source_line), filename: String($0.filename),
+                  previousOID: String($0.previous_oid), previousPath: String($0.previous_path))
+    }
+    out.commits = b.commits.map {
+      GitBlameCommit(oid: String($0.oid), author: String($0.author), email: String($0.email), summary: String($0.summary), time: $0.time,
+                     uncommitted: $0.uncommitted)
+    }
+    out.version = b.version
+    blameCache[key] = out
+    return out
+  }
+
+  func gitCancelBlame(_ tab: UInt64, key: String) { fce.git_cancel_blame(tab, std.string(key)) }
+}
+
+// MARK: - Blobs (spec 8.5)
+
+public struct GitBlob: Equatable, Sendable {
+  public var loaded = false, ok = false
+  public var error = ""
+  public var data = Data()
+}
+
+public extension Engine {
+  /// A file's bytes as of a revision: "rev:path", or ":path" for the staged version.
+  func gitRequestBlob(_ tab: UInt64, object: String, reload: Bool = false) -> String {
+    String(fce.git_request_blob(tab, std.string(object), reload))
+  }
+
+  func gitBlob(_ tab: UInt64, key: String) -> GitBlob {
+    let b = fce.git_blob(tab, std.string(key))
+    var out = GitBlob()
+    out.loaded = b.loaded
+    out.ok = b.ok
+    out.error = String(b.error)
+    if b.ok { out.data = Data(Array(b.data)) }
+    return out
+  }
+}
+
+public extension Engine {
+  /// Edit Staged Version: the text becomes the file's staged contents.
+  @discardableResult func gitWriteStaged(_ tab: UInt64, path: String, text: String) -> UInt64 {
+    let id = fce.git_write_staged(tab, std.string(path), std.string(text))
+    drain()
+    return id
   }
 }

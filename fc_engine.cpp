@@ -892,6 +892,12 @@ std::string open_file_in_editor(const std::string& path, int side) {
   return started() ? app().open_file_in_editor(Filepath(path), side) : "Not started";
 }
 std::string switch_to_editor() { return started() ? app().switch_to_editor() : "Not started"; }
+StringList editor_opened_files() {
+  StringList out;
+  if (!started()) return out;
+  for (const auto& f : app().editor().opened_files()) out.push_back(is_remote(f) ? Location::decode(f.native()).display() : f.native());
+  return out;
+}
 RestartResult restart_editor(bool allow_legacy) {
   RestartResult out;
   if (!started()) return out;

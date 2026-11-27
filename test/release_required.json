@@ -143,7 +143,11 @@
       "rewrite",
       "undo",
       "apply",
-      "search"
+      "search",
+      "blame",
+      "tree",
+      "remote",
+      "merge3"
     ]
   },
   "manual": [

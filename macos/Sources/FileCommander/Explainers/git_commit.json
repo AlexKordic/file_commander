@@ -1,7 +1,7 @@
 {
   "id": "git_commit",
   "title": "Staging and committing",
-  "order": 32,
+  "order": 33,
   "duration": 60,
   "chapter": "git",
   "needs": {
@@ -23,7 +23,10 @@
       "git_amend_no_hooks",
       "git_stage_changed",
       "git_earlier_messages",
-      "git_wrap_paragraph"
+      "git_wrap_paragraph",
+      "git_commit_options",
+      "git_stage_pattern",
+      "git_unstage_pattern"
     ]
   },
   "steps": [
@@ -275,6 +278,22 @@
     {
       "pause": 700,
       "id": "git_commit.a-d528edc5cd-2"
+    },
+    {
+      "caption": "More ways",
+      "sub": "Stage by Pattern (+) and Unstage by Pattern (−), Commit with Options for signing, sign-off or another author, Edit Staged Version on a staged file",
+      "id": "git_commit.a-d1a23814ee-1",
+      "presentation": {
+        "id": "git_commit.more-ways",
+        "title": "More ways",
+        "narration": "More ways. Stage by Pattern (+) and Unstage by Pattern (−), Commit with Options for signing, sign-off or another author, Edit Staged Version on a staged file.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 2000,
+      "id": "git_commit.a-d8f0f76503-1"
     },
     {
       "uncaption": true,

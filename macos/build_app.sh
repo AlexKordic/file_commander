@@ -100,6 +100,13 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>NSHighResolutionCapable</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSHumanReadableCopyright</key><string>File Commander</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>me.h264.filecommander</string>
+      <key>CFBundleURLSchemes</key><array><string>filecommander</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST

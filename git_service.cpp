@@ -18,6 +18,12 @@ namespace {
 constexpr size_t kRecentKept = 30, kClosedKept = 20;
 
 std::string normal(const std::string& folder) {
+  if (is_on_host(folder)) {
+    // ssh://host/path: the host's path is normalized there, by git.
+    auto text = folder;
+    while (text.size() > 1 && text.back() == '/' && text.find('/', 6) != text.size() - 1) text.pop_back();
+    return text;
+  }
   boost::system::error_code ec;
   auto                      path = fs::weakly_canonical(fs::path(folder), ec);
   auto                      text = (ec ? fs::path(folder) : path).lexically_normal().native();
@@ -159,6 +165,7 @@ uint64_t GitService::tab_for(const std::string& folder) const {
   if (!best) return 0;
   // A nested repository (a submodule, an inner repository) between the folder and the tab's top is another repository.
   const auto& top = best->repo->paths().work;
+  if (is_on_host(path)) return best->id;  // Nested repositories on a host are told apart when opened.
   fs::path    at(path);
   while (at.native().size() > top.size()) {
     boost::system::error_code ec;
@@ -206,7 +213,7 @@ void GitService::discover(uint64_t id) {
   _work.submit([this, alive, context, folder, id] {
     boost::system::error_code ec;
     DiscoverResult            result;
-    if (!fs::is_directory(folder, ec)) {
+    if (!is_on_host(folder) && !fs::is_directory(folder, ec)) {
       result.kind  = ErrorKind::NotFound;
       result.error = "The folder " + folder + " does not exist";
     } else {

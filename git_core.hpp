@@ -7,6 +7,7 @@
 #include "git_process.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +51,26 @@ struct GitEnvironment {
   std::string                                      editor;    // GIT_EDITOR and GIT_SEQUENCE_EDITOR; ":" (keep git's text) when empty.
   std::string                                      helper;    // fc-git-editor, for history edits (spec 12.3).
 };
+
+// Repositories on SSH hosts (spec 20.6) keep their paths as ssh://host/path; git runs there through the control
+// connection the file panes use, so no new login happens.
+struct HostPath {
+  std::string host, path;  // host is empty for a local path.
+};
+HostPath    split_host(const std::string& path);
+std::string on_host(const std::string& host, const std::string& path);
+inline bool is_on_host(const std::string& path) { return path.rfind("ssh://", 0) == 0; }
+// A word for a POSIX shell: in single quotes, with single quotes escaped.
+std::string sh_quote(const std::string& text);
+// ssh to the host through the panes' control connection, ready for the remote command.
+std::vector<std::string> ssh_prefix(const std::string& host);
+
+// Files of the working tree, here or on a host. read_file is empty without a value when the file can't be read.
+std::optional<std::string> read_file(const std::string& path);
+bool                       write_file(const std::string& path, const std::string& data);
+bool                       path_exists(const std::string& path);
+// Removes files and folders below `work` (never `work` itself or .git); the count removed, or -1 when it failed.
+int                        remove_below(const std::string& work, const std::vector<std::string>& relative, std::string& error);
 
 ProcessSpec make_spec(const GitProgram& program, const GitEnvironment& environment, const GitCommand& command);
 // The full argument list as the log shows it, quoted for pasting into a shell.

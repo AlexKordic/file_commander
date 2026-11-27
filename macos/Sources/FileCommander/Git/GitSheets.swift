@@ -20,6 +20,17 @@ enum GitSheet: Equatable {
   case pick(GitPickKind)
   case stash
   case reset(String)
+  case addSubmodule
+  case newWorktree
+  case applyPatch(String?)
+  case lfsTrack(String)
+  case lfsPatterns
+  case customCommands
+  case repoSettings
+  case workflowSetup
+  case commitOptions
+  case workflowStart
+  case workflowFinish(String)
   case cherryPick([String])
   case revert([String])
   case rebase(ref: String, label: String)
@@ -44,6 +55,17 @@ enum GitSheet: Equatable {
     case .pick(let kind): return "git-pick-\(kind.rawValue)"
     case .stash: return "git-stash"
     case .reset: return "git-reset"
+    case .addSubmodule: return "git-add-submodule"
+    case .applyPatch: return "git-apply-patch"
+    case .lfsTrack: return "git-lfs-track"
+    case .lfsPatterns: return "git-lfs-patterns"
+    case .customCommands: return "git-custom-commands"
+    case .repoSettings: return "git-repo-settings"
+    case .workflowSetup: return "git-workflow-setup"
+    case .commitOptions: return "git-commit-options"
+    case .workflowStart: return "git-workflow-start"
+    case .workflowFinish: return "git-workflow-finish"
+    case .newWorktree: return "git-new-worktree"
     case .cherryPick: return "git-cherry-pick"
     case .revert: return "git-revert"
     case .rebase: return "git-rebase"
@@ -78,6 +100,17 @@ struct GitSheetView: View {
     case .pick(let kind): GitPickerSheet(kind: kind)
     case .stash: GitStashSheet()
     case .reset(let oid): GitResetSheet(oid: oid)
+    case .addSubmodule: GitAddSubmoduleSheet()
+    case .applyPatch(let file): GitApplyPatchSheet(file: file)
+    case .lfsTrack(let path): GitLFSTrackSheet(path: path)
+    case .lfsPatterns: GitLFSPatternsSheet()
+    case .customCommands: GitCustomCommandsSheet()
+    case .repoSettings: GitRepoSettingsSheet()
+    case .workflowSetup: GitWorkflowSetupSheet()
+    case .commitOptions: GitCommitOptionsSheet()
+    case .workflowStart: GitWorkflowStartSheet()
+    case .workflowFinish(let branch): GitWorkflowFinishSheet(branch: branch)
+    case .newWorktree: GitNewWorktreeSheet()
     case .cherryPick(let oids): GitCherryPickSheet(oids: oids)
     case .revert(let oids): GitRevertSheet(oids: oids)
     case .rebase(let ref, let label): GitRebaseSheet(ref: ref, label: label)

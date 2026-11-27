@@ -981,7 +981,7 @@ Defaults for the two presets. The context column says where the focus must be; t
 | Pull, Fetch | Git | `F5`, `⇧F5` | `⌥⌘↓`, `⌥⇧⌘↓` |
 | Push | Git | `F6` | `⌥⌘↑` |
 | New Branch… | Git | `F7` | `⇧⌘B` |
-| Check Out… (picker) | Git | `⌃B` | `⌘B` |
+| Check Out… (picker) | Git | `⌃⇧B` (`⌃B` is the global Bookmarks) | `⌘B` |
 | Delete (branch, tag, remote, stash); Discard (changed file, hunk, lines); Delete (untracked file) | a row, a diff | `F8` | `⌘⌫` |
 | Stage or unstage, then move down | a file on the Changes page | `Space` | `Space` |
 | Stage or unstage the hunk, or the selected lines | the live inline editor on the Changes page | `Space` | `Space` |
@@ -989,7 +989,7 @@ Defaults for the two presets. The context column says where the focus must be; t
 | Stage All, Unstage All | Changes page | `⌃A`, `⌃⇧A` | `⇧⌘A`, `⇧⌘U` |
 | Commit | Changes page | `⌘↩` | `⌘↩` |
 | Focus the commit message box | Changes page | `⌃M` | `⌃⌘M` |
-| Earlier messages | commit message box | `⌃↑` | `⌃↑` |
+| Earlier messages | commit message box | `⌃⌥↑` | `⌃⌥↑` |
 | Stash Changes, Pop Latest Stash | Git | `⌃S`, `⌃⇧S` | `⌥⌘S`, `⌥⇧⌘S` |
 | Undo, Redo the last action | not in the message box or an editable text area | `⌃Z`, `⌃⇧Z` | `⌘Z`, `⇧⌘Z` |
 | Open (a commit: go to its files; a file: unfold it and go into its diff; a branch: check out) | a row | `Enter` | `Return` |
@@ -1011,7 +1011,7 @@ Defaults for the two presets. The context column says where the focus must be; t
 | Pin as a page | a file | `⌥Return` | `⌥Return` |
 | Ignore whitespace | a diff | `⌃⇧W` | `⌃⌘W` |
 | Blame, File History | a file | `⌃L`, `⌃⇧L` | `⌃⌘B`, `⌃⌘H` |
-| Command log | Git | `⌃E` (the key of the error list in Files) | `⌥⌘E` |
+| Command log | Git | `⌃⇧E` (`⌃E`, the error list, is global) | `⌥⇧⌘E` (`⌥⌘E` is the error list) |
 | Continue the operation in progress | Git, while one is in progress | `⌘↩` | `⌘↩` |
 
 Notes:

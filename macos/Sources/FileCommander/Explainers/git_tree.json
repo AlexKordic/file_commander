@@ -1,0 +1,140 @@
+{
+  "id": "git_tree",
+  "title": "Every file of a commit",
+  "order": 42,
+  "duration": 35,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "All Files shows the whole tree as of a commit: read a file as it was, save a copy, compare it with now, or restore it.",
+  "covers": {
+    "anchors": [
+      "git.tree"
+    ],
+    "commands": [
+      "git_tree_at_commit"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_tree.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_tree.introduction",
+        "title": "Every file of a commit",
+        "narration": "All Files shows the whole tree as of a commit: read a file as it was, save a copy, compare it with now, or restore it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_tree.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_tree.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide"
+        }
+      },
+      "timeout": 20,
+      "id": "git_tree.a-4eee0c8302-1"
+    },
+    {
+      "keys": [
+        "@git_go_head"
+      ],
+      "id": "git_tree.a-fbe727fdff-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "page": "commit"
+        }
+      },
+      "id": "git_tree.a-9d78adefa0-1"
+    },
+    {
+      "caption": "All Files",
+      "sub": "The whole tree as of this commit; what the commit changed keeps its letter",
+      "id": "git_tree.a-591372c0d6-1",
+      "presentation": {
+        "id": "git_tree.all-files",
+        "title": "All Files",
+        "narration": "All Files. The whole tree as of this commit; what the commit changed keeps its letter.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "git.commit.all_files",
+      "id": "git_tree.a-b23d8bf6d5-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.tree"
+      },
+      "timeout": 10,
+      "id": "git_tree.a-83629a42d5-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.tree.row[path=guide]"
+      },
+      "timeout": 10,
+      "id": "git_tree.a-967e772d8d-1"
+    },
+    {
+      "click": "git.tree.row[path=guide]",
+      "id": "git_tree.a-aefbfac218-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.tree.row[path=guide/harbour.md]"
+      },
+      "timeout": 10,
+      "id": "git_tree.a-1037b6bdf2-1"
+    },
+    {
+      "click": "git.tree.row[path=guide/harbour.md]",
+      "id": "git_tree.a-09c33fff02-1"
+    },
+    {
+      "pause": 1800,
+      "id": "git_tree.a-85c632065e-1"
+    },
+    {
+      "caption": "A file as it was",
+      "sub": "Its menu opens this version, saves a copy, compares it with the working tree or restores it",
+      "id": "git_tree.a-d273a4a38a-1",
+      "presentation": {
+        "id": "git_tree.a-file-as-it-was",
+        "title": "A file as it was",
+        "narration": "A file as it was. Its menu opens this version, saves a copy, compares it with the working tree or restores it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "highlight": "git.tree",
+      "hold": 2000,
+      "id": "git_tree.a-bc5d4efab4-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_tree.a-4df2c52c18-1"
+    }
+  ]
+}

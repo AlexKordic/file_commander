@@ -38,11 +38,12 @@ extension GitController {
 
   /// Runs a plan: the to-do list, and the messages paired with the commit git will ask at (spec 12.3).
   func runPlan(_ name: String, base: String, lines: [String], messages: [(key: String, text: String)], autostash: Bool, editContents: Bool = false,
-               updateRefs: Bool? = nil) {
+               updateRefs: Bool? = nil, keepMerges: Bool = false) {
     let update = updateRefs ?? (config("rebase.updateRefs").lowercased() == "true")
     Trace.write("git plan \(name) onto \(base): " + lines.joined(separator: " | ") + "; messages for " + messages.map { String($0.key.prefix(7)) }.joined(separator: ", "))
     let id = engine.gitRewrite(activeTab, name: name, base: base, todo: lines.joined(separator: "\n") + "\n", messageKeys: messages.map(\.key),
-                               messages: messages.map(\.text), autostash: autostash, editContents: editContents, updateRefs: update)
+                               messages: messages.map(\.text), autostash: autostash, editContents: editContents, updateRefs: update,
+                               keepMerges: keepMerges)
     if id == 0 { app?.flash("The history editor helper is missing") }
     track(id, name + "…")
   }
@@ -140,8 +141,7 @@ struct GitRebaseSheet: View {
         app.sheet = nil
         DispatchQueue.main.async { app.sheet = .git(.planner(base: ref, label: label)) }
       }
-      .disabled(merges)
-      .help(merges ? "The planner can't keep merge commits; rebase with Keep merge commits instead" : "Reorder, reword, squash or drop the commits first")
+      .help(merges ? "Reword, edit or drop commits first; the merges are kept" : "Reorder, reword, squash or drop the commits first")
       Spacer()
       Button("Cancel") { app.sheet = nil }.keyboardShortcut(.cancelAction)
       Button("Rebase") { start(steps) }
@@ -214,13 +214,13 @@ struct GitPlannerSheet: View {
   var body: some View {
     let git = app.git
     let commits = git.planCommits(base: base)
-    let merges = commits?.contains { $0.parents.count > 1 } ?? false
+    let merges = keepMerges
     let problem = self.problem
-    SheetFrame(title: "Plan the Rebase onto \(label)", subtitle: "Oldest at the top. Drag rows, or ⌥↑ ⌥↓, to reorder.", width: 720) {
+    SheetFrame(title: "Plan the Rebase onto \(label)",
+               subtitle: merges ? "The range has merge commits: they are kept (--rebase-merges), so commits keep their order and can't be squashed."
+                                : "Oldest at the top. Drag rows, or ⌥↑ ⌥↓, to reorder.", width: 720) {
       if commits == nil {
         ProgressView("Reading the commits…").frame(maxWidth: .infinity, minHeight: 120)
-      } else if merges {
-        Text("This range has merge commits. The planner can't keep them; use Rebase with Keep merge commits instead.").foregroundStyle(.orange)
       } else if rows.isEmpty {
         Text("No commits to plan.").foregroundStyle(.secondary)
       } else {
@@ -228,13 +228,13 @@ struct GitPlannerSheet: View {
           ForEach($rows) { $row in
             rowView($row).tag(row.id)
           }
-          .onMove { from, to in rows.move(fromOffsets: from, toOffset: to) }
+          .onMove { from, to in if !merges { rows.move(fromOffsets: from, toOffset: to) } }
         }
         .frame(minHeight: 260, maxHeight: 420)
         .explainerAnchor("git.planner")
         HStack {
-          Button("Move Up") { move(-1) }.keyboardShortcut(.upArrow, modifiers: .option).disabled(selection == nil)
-          Button("Move Down") { move(1) }.keyboardShortcut(.downArrow, modifiers: .option).disabled(selection == nil)
+          Button("Move Up") { move(-1) }.keyboardShortcut(.upArrow, modifiers: .option).disabled(selection == nil || merges)
+          Button("Move Down") { move(1) }.keyboardShortcut(.downArrow, modifiers: .option).disabled(selection == nil || merges)
           Spacer()
           if let problem { Text(problem).foregroundStyle(.orange).font(.callout) }
         }
@@ -245,12 +245,15 @@ struct GitPlannerSheet: View {
       Button("Cancel") { app.sheet = nil }.keyboardShortcut(.cancelAction)
       Button("Start") { start() }
         .keyboardShortcut(.defaultAction)
-        .disabled(rows.isEmpty || problem != nil || merges)
+        .disabled(rows.isEmpty || problem != nil)
         .explainerAnchor("git.sheet.ok") { start() }
     }
     .onAppear(perform: load)
     .onChange(of: commits) { load() }
   }
+
+  /// Merges in the range: git builds the list and keeps them; only actions change (spec 12.3).
+  private var keepMerges: Bool { rows.contains { $0.commit.parents.count > 1 } }
 
   private func load() {
     guard !loaded, let commits = app.git.planCommits(base: base) else { return }
@@ -284,15 +287,20 @@ struct GitPlannerSheet: View {
     let index = rows.firstIndex { $0.id == row.wrappedValue.id } ?? 0
     let joined = joins(index)
     let members = group(startingAt: index)
+    let isMerge = row.wrappedValue.commit.parents.count > 1
     VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 8) {
         if joined { Image(systemName: "arrow.turn.left.up").foregroundStyle(.secondary).padding(.leading, 8) }
+        if isMerge {
+          Text("Merge, kept").foregroundStyle(.secondary).frame(width: 100, alignment: .leading)
+        } else {
         Picker("", selection: row.action) {
-          ForEach(Action.allCases) { Text($0.title).tag($0) }
+          ForEach(keepMerges ? Action.allCases.filter { $0 != .squash && $0 != .fixup } : Action.allCases) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .frame(width: 100)
         .explainerAnchor("git.planner.squash[\(index)]") { rows[index].action = .squash }
+        }
         Text(row.wrappedValue.commit.oid.prefix(7)).font(.caption.monospaced()).foregroundStyle(.secondary)
         Text(row.wrappedValue.commit.subject).lineLimit(1)
           .strikethrough(row.wrappedValue.action == .drop)
@@ -328,6 +336,20 @@ struct GitPlannerSheet: View {
 
   private func start() {
     guard problem == nil else { return }
+    if keepMerges {
+      // Changes to git's own list: "<hash> <action> [break]" for the commits that aren't simply kept.
+      var changes: [String] = []
+      var messages: [(key: String, text: String)] = []
+      for row in rows where row.commit.parents.count <= 1 && (row.action != .keep || row.pause) {
+        changes.append(row.commit.oid + " " + row.action.rawValue + (row.pause ? " break" : ""))
+        if row.action == .reword { messages.append((row.commit.oid, row.message.isEmpty ? row.commit.message : row.message)) }
+      }
+      guard !changes.isEmpty else { app.flash("Nothing to change"); return }
+      app.sheet = nil
+      let git = app.git
+      git.runPlan("Rebase Interactively", base: base, lines: changes, messages: messages, autostash: autostash && !git.changes.isEmpty, keepMerges: true)
+      return
+    }
     var lines: [String] = []
     var messages: [(key: String, text: String)] = []
     for (index, row) in rows.enumerated() {

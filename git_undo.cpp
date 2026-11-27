@@ -188,6 +188,8 @@ ActionResult unpop(GitContext& context, const RepoPaths& paths, uint64_t repo, c
 }
 
 int remove_inside(const std::string& work, const std::vector<std::string>& paths, std::string& error) {
+  // Here or on a host (spec 20.6).
+  if (is_on_host(work)) return std::max(0, remove_below(work, paths, error));
   int  removed = 0;
   auto root    = boost::filesystem::path(work).lexically_normal();
   for (const auto& path : paths) {
@@ -283,7 +285,7 @@ ActionResult undo_entry(GitContext& context, const RepoPaths& paths, uint64_t re
   std::string  mode = entry.kind == "soft" ? "--soft" : entry.kind == "mixed" ? "--mixed" : "--keep";
   std::string  snapshot_oid;
   // Redoing what loses work keeps a copy again first (spec 23, rule 1).
-  const bool files_only = entry.kind == "discard" || entry.kind == "delete" || entry.kind == "discard_lines";
+  const bool files_only = entry.kind == "discard" || entry.kind == "delete" || entry.kind == "discard_lines" || entry.kind == "restore";
   if (!undo && (entry.kind == "hard" || files_only)) {
     std::vector<std::string> files = entry.snapshot_paths;
     if (entry.kind == "hard") {
@@ -317,6 +319,10 @@ ActionResult undo_entry(GitContext& context, const RepoPaths& paths, uint64_t re
       std::vector<std::string> args = {"restore", "--worktree", "--"};
       args.insert(args.end(), entry.snapshot_paths.begin(), entry.snapshot_paths.end());
       run(args, "Discard again");
+    } else if (entry.kind == "restore") {
+      std::vector<std::string> args = {"restore", "--source=" + entry.message, "--worktree", "--"};
+      args.insert(args.end(), entry.snapshot_paths.begin(), entry.snapshot_paths.end());
+      run(args, "Restore the version again");
     } else if (entry.kind == "discard_lines") {
       GitCommand apply;
       apply.cwd        = paths.work;

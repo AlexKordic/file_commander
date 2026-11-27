@@ -1,7 +1,7 @@
 {
   "id": "crash_recovery",
   "title": "Crash recovery",
-  "order": 29,
+  "order": 30,
   "duration": 75,
   "chapter": "recovery",
   "needs": {

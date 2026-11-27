@@ -1,0 +1,104 @@
+{
+  "id": "git_ssh",
+  "title": "A repository on a server",
+  "order": 47,
+  "duration": 30,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_ssh": true
+  },
+  "summary": "A folder on an SSH host opens in Git like a local one: git runs there through the pane's connection, and the view polls for changes.",
+  "covers": {
+    "anchors": [
+      "git.history"
+    ],
+    "commands": []
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_ssh.a-5c5d414b67-1",
+      "presentation": {
+        "id": "git_ssh.introduction",
+        "title": "A repository on a server",
+        "narration": "A folder on an S S H host opens in Git like a local one: git runs there through the pane's connection, and the view polls for changes.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_ssh.a-e71c98b451-1"
+    },
+    {
+      "caption": "A repository on a server",
+      "sub": "Show Git on a pane that is on an SSH host runs git there, through the same connection",
+      "id": "git_ssh.a-052ba64546-1",
+      "presentation": {
+        "id": "git_ssh.a-repository-on-a-server",
+        "title": "A repository on a server",
+        "narration": "A repository on a server. Show Git on a pane that is on an S S H host runs git there, through the same connection.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "fc_git": {
+        "action": "show",
+        "path": "ssh://demo{home}/projects/field-guide",
+        "cwd": "{home}"
+      },
+      "id": "git_ssh.a-f3b6e35f87-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "branch": "main"
+        }
+      },
+      "timeout": 30,
+      "id": "git_ssh.a-7b3bb5269e-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "head_subject": "Warn about the steep stretch"
+        }
+      },
+      "timeout": 30,
+      "id": "git_ssh.a-7ef2d28bda-1"
+    },
+    {
+      "highlight": "git.history",
+      "hold": 2000,
+      "id": "git_ssh.a-f031b5e198-1"
+    },
+    {
+      "caption": "The same view",
+      "sub": "History, staging, commits, branches and undo work as they do here; the view looks for changes every few seconds",
+      "id": "git_ssh.a-1a53013b8f-1",
+      "presentation": {
+        "id": "git_ssh.the-same-view",
+        "title": "The same view",
+        "narration": "The same view. History, staging, commits, branches and undo work as they do here; the view looks for changes every few seconds.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 2200,
+      "id": "git_ssh.a-1255e084a1-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_ssh.a-4df2c52c18-1"
+    }
+  ]
+}

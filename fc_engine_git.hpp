@@ -119,6 +119,7 @@ struct GitHistoryRow {
   GitStringList    refs;  // "kind:name" with kind head, branch, remote, tag; the current branch first.
   GitStringList    parent_oids;
   bool             head = false;
+  bool             folded = false;  // A merge whose side branch is folded away.
 };
 using GitHistoryRows = std::vector<GitHistoryRow>;
 struct GitHistoryState {
@@ -132,6 +133,8 @@ GitHistoryRows  git_history_rows(uint64_t tab, int64_t from, int64_t count);
 int64_t         git_history_index(uint64_t tab, const std::string& oid);  // -1 when not loaded.
 // order: 0 commit date, 1 author date, 2 topological.
 void            git_set_history_options(uint64_t tab, int order, int64_t limit, bool first_parent, bool current_only, const GitStringList& hidden);
+// Folded merges (spec 5.3): on, with the merges unfolded by hand.
+void            git_set_history_folding(uint64_t tab, bool fold, const GitStringList& unfolded);
 
 // --- A commit (spec 6).
 struct GitFileChange {
@@ -237,6 +240,8 @@ struct GitCommitOptions {
   int         sign = 0;  // 0 as configured, 1 sign, 2 don't sign.
 };
 uint64_t git_commit_changes(uint64_t tab, const GitCommitOptions& options);
+// Edit Staged Version (spec 7.4): the text becomes the file's staged contents; the working tree is left alone.
+uint64_t git_write_staged(uint64_t tab, const std::string& path, const std::string& text);
 
 // The repository's git configuration (spec 21).
 std::string git_config_get(uint64_t tab, const std::string& key);
@@ -274,6 +279,7 @@ uint64_t git_run_in(const std::string& folder, const std::string& name, const Gi
 struct GitConflictBlock {
   bool        conflict = false;
   std::string text, ours, base, theirs;
+  std::string side;  // A change that merged by itself: "ours", "theirs" or "both"; empty for unchanged text.
 };
 using GitConflictBlocks = std::vector<GitConflictBlock>;
 struct GitConflictInfo {
@@ -284,9 +290,16 @@ struct GitConflictInfo {
   GitConflictBlocks file_blocks;
 };
 void            git_request_conflict(uint64_t tab, const std::string& path);
+// fc git mergetool: the conflict of three files; read with git_conflict(tab, merged).
+void            git_request_conflict_files(uint64_t tab, const std::string& base, const std::string& ours, const std::string& theirs,
+                                           const std::string& merged);
 GitConflictInfo git_conflict(uint64_t tab, const std::string& path);  // Not loaded until it arrives.
 // Writes the merged text to the working tree and, with `stage`, marks the file resolved.
 uint64_t git_save_resolution(uint64_t tab, const std::string& path, const std::string& text, bool stage);
+// The tree at a commit (spec 15.3): a file or folder as of `rev` written to `destination` (a folder goes there whole).
+uint64_t git_save_version(uint64_t tab, const std::string& rev, const std::string& path, const std::string& destination);
+// Restore This Version to the Working Tree: a snapshot of the files first, then the version over them.
+uint64_t git_restore_version(uint64_t tab, const std::string& rev, const std::string& path);
 // reset --soft, --mixed, --keep or --hard (mode 0..3); hard keeps a snapshot of the changed files first.
 uint64_t git_reset(uint64_t tab, const std::string& commit, int mode);
 // An interactive rebase from `base` (a commit, or "--root") with a prepared to-do list. `message_keys` and `messages`
@@ -294,8 +307,20 @@ uint64_t git_reset(uint64_t tab, const std::string& commit, int mode);
 // stops (an edit, a pause, a conflict), Continue gets the messages still to come. With `edit_contents` the commit it
 // stops at for editing is taken apart: its changes staged, so that Save Changes recommits them. With `update_refs`
 // other branches pointing into the range move along.
+// With `keep_merges` git builds the list itself (--rebase-merges) and `todo` holds changes to it instead: lines of
+// "<hash> <action> [break]" for the commits whose "pick" becomes another action.
 uint64_t git_rewrite(uint64_t tab, const std::string& name, const std::string& base, const std::string& todo, const GitStringList& message_keys,
-                     const GitStringList& messages, bool autostash, bool edit_contents, bool update_refs);
+                     const GitStringList& messages, bool autostash, bool edit_contents, bool update_refs, bool keep_merges = false);
+
+// A file's bytes as of a revision ("rev:path", ":path" for the staged version, "worktree:path" for the working tree, here or on
+// an SSH host), binary-safe (spec 8.5).
+struct GitBlobInfo {
+  bool                 loaded = false, ok = false;
+  std::string          error;
+  std::vector<uint8_t> data;
+};
+std::string git_request_blob(uint64_t tab, const std::string& object, bool reload);  // The key.
+GitBlobInfo git_blob(uint64_t tab, const std::string& key);
 
 // A read-only git command run in the background, for previews in sheets; cached until the references change.
 struct GitReadInfo {
@@ -303,6 +328,8 @@ struct GitReadInfo {
   std::string out, err;
 };
 std::string git_request_read(uint64_t tab, const GitStringList& args);  // The key.
+// The same, read again whenever anything in the repository changes (the working tree included).
+std::string git_request_read_live(uint64_t tab, const GitStringList& args);
 GitReadInfo git_read(uint64_t tab, const std::string& key);
 
 // --- Search (spec 14): the History list narrowed by a query in our language.
@@ -323,6 +350,35 @@ int64_t           git_search_index(uint64_t tab, const std::string& oid);       
 GitStringList     git_search_paths(uint64_t tab, const std::string& oid);       // The files the file terms matched in it.
 // Completion for author: and committer: (names and emails seen in the loaded history, most frequent first).
 GitStringList     git_search_people(uint64_t tab, const std::string& prefix, bool committers);
+
+// --- Blame (spec 15.2): which commit last changed each line, filled in as git reports it.
+struct GitBlameCommit {
+  std::string oid, author, email, summary;
+  int64_t     time = 0;
+  bool        uncommitted = false;
+};
+struct GitBlameRun {
+  int64_t     start = 0, count = 0;  // Lines of the text, 0-based.
+  int         commit = -1;           // In `commits`.
+  int64_t     source_line = 0;       // Where the run starts in that commit's version.
+  std::string filename, previous_oid, previous_path;
+};
+using GitBlameCommits = std::vector<GitBlameCommit>;
+using GitBlameRuns    = std::vector<GitBlameRun>;
+struct GitBlameInfo {
+  bool            loaded = false, done = false, failed = false, binary = false;
+  std::string     error, path, rev;
+  GitStringList   lines;  // The text as of `rev` (the working tree when empty).
+  GitBlameRuns    runs;   // In line order.
+  GitBlameCommits commits;
+  uint64_t        version = 0;  // Goes up with every batch.
+};
+// `rev` empty: the working tree. `reload` reads it again (after the file changed).
+std::string  git_request_blame(uint64_t tab, const std::string& path, const std::string& rev, bool ignore_whitespace, bool follow_moves,
+                               bool skip_listed, bool reload);
+GitBlameInfo git_blame(uint64_t tab, const std::string& key);
+uint64_t     git_blame_version(uint64_t tab, const std::string& key);
+void         git_cancel_blame(uint64_t tab, const std::string& key);
 
 // The remotes configured for the repository (remote.<name>.url).
 GitStringList git_remotes(uint64_t tab);

@@ -9,6 +9,8 @@ struct MainWindow: View {
 
   var body: some View {
     @Bindable var app = app
+    // Read so that the app can make the window draw again (AppController.confirmWindowFace).
+    let _ = app.windowRefresh
     NavigationSplitView(columnVisibility: $app.sidebarVisible) {
       Sidebar()
         .navigationSplitViewColumnWidth(min: 170, ideal: 200, max: 280)
@@ -45,9 +47,15 @@ struct MainWindow: View {
     .navigationTitle(app.mode == .editor ? editorTitle : app.mode == .git ? gitTitle : windowTitle)
     .navigationSubtitle(app.mode == .editor ? editorSubtitle : app.mode == .git ? app.git.repo.path : app.engine.focusedPane.path)
     .sheet(item: $app.sheet) { sheet in SheetHost(kind: sheet) }
+    .onChange(of: app.mode) { _, mode in
+      app.windowMode = mode
+      Trace.write("window draws \(mode)")
+    }
     .onAppear {
+      app.windowMode = app.mode
       app.openWindowAction = openWindow
       app.openSettingsAction = { openSettings() }
+      app.mainWindowAppeared()
     }
     .background(WindowAccessor { window in app.tutorial.mainWindow = window })
   }

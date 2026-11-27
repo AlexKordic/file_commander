@@ -1,7 +1,7 @@
 {
   "id": "git_sync",
   "title": "Fetch, pull and push",
-  "order": 34,
+  "order": 35,
   "duration": 45,
   "chapter": "git",
   "needs": {

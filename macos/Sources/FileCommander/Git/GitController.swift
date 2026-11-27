@@ -98,6 +98,30 @@ final class GitController {
   @ObservationIgnored var searchDebounce: DispatchWorkItem?
   /// Commits whose page shows every file although a file term is in the query.
   var showAllFiles: Set<String> = []
+  /// Commits whose page shows the whole tree (All Files, spec 15.3).
+  var allFilesCommits: Set<String> = []
+  @ObservationIgnored private var unfoldedMergesStorage: Set<String> = []
+  /// The detail area's width, for the Auto diff style.
+  var detailWidth: CGFloat = 0
+  /// Edit Staged Version's file, pinned while it is open.
+  var stagedEditPath: String?
+  /// The merge editor working for `fc git mergetool`.
+  var mergeTool: GitMergeToolSession?
+  /// Repositories whose LFS banner was dismissed this session.
+  var lfsBannerDismissed: Set<String> = []
+  /// A Files command waiting for its repository to be read.
+  @ObservationIgnored var pendingFiles: (item: String, folder: Bool, action: FilesAction, since: Date)?
+
+  // MARK: Pinned pages (spec 13.3, 15.2)
+
+  /// Which page the detail area shows: the selection's, or a pinned one.
+  var detailTab: DetailTab = .selection
+  var blameTarget: GitBlameTarget?
+  var blameBack: [GitBlameTarget] = []
+  var blameForward: [GitBlameTarget] = []
+  var blameIgnoreWhitespace = false
+  var blameFollowMoves = false
+  var blameSkipListed = true
 
   // MARK: The composer (spec 7.5, 7.6)
 
@@ -636,6 +660,7 @@ final class GitController {
     }
     tick &+= 1
     takeResults()
+    performPendingFiles()
   }
 
   // MARK: Commits and diffs on demand
@@ -708,7 +733,8 @@ final class GitController {
   func openInEditor(path: String, line: Int) {
     guard let app, repo.present else { return }
     let full = repo.path + "/" + path
-    guard FileManager.default.fileExists(atPath: full) else {
+    // On a host the Editor opens it through its SSH editing; here it must still be in the working tree.
+    guard isOnHost || FileManager.default.fileExists(atPath: full) else {
       app.flash("\(path) is not in the working tree")
       return
     }
@@ -745,6 +771,8 @@ final class GitController {
 
   func select(_ selection: Selection, remember: Bool = true) {
     var s = state
+    // Another selection shows its page; pinned pages stay in their tabs.
+    detailTab = .selection
     guard s.selection != selection else { return }
     if remember {
       s.back.append(s.selection)
@@ -798,6 +826,21 @@ final class GitController {
     let hiddenRefs = hidden ?? refs.filter(\.hidden).map(\.full)
     engine.gitSetHistoryOptions(activeTab, order: order, limit: prefs.historyLimit, firstParent: firstParentsOnly, currentOnly: currentBranchOnly,
                                 hidden: hiddenRefs)
+    engine.gitSetHistoryFolding(activeTab, fold: !prefs.unfoldMerges, unfolded: Array(unfoldedMerges))
+  }
+
+  /// Merges unfolded by hand, for this session (spec 5.3).
+  var unfoldedMerges: Set<String> {
+    get { unfoldedMergesStorage }
+    set {
+      unfoldedMergesStorage = newValue
+      guard let app else { return }
+      engine.gitSetHistoryFolding(activeTab, fold: !app.preferences.git.unfoldMerges, unfolded: Array(newValue))
+    }
+  }
+
+  func setMergeUnfolded(_ oid: String, _ unfold: Bool) {
+    if unfold { unfoldedMerges.insert(oid) } else { unfoldedMerges.remove(oid) }
   }
 
   /// View › Current Branch Only, View › First Parents Only.
@@ -890,7 +933,9 @@ final class GitController {
       notice = nil
       open(pane.path, quietly: true)
     case .remote:
-      notice = "Repositories on servers open in a later version of the Git view; this shows the last repository instead."
+      // A folder on an SSH host: git runs there, through the pane's connection (spec 20.6).
+      notice = nil
+      open(pane.path, quietly: true)
     case .archive:
       notice = nil
     }
@@ -946,6 +991,20 @@ final class GitController {
   /// Show in Files: the folder (or the file, selected) in the focused pane.
   func showInFiles(_ path: String, side: Int? = nil) {
     guard let app else { return }
+    if path.hasPrefix("ssh://") {
+      // On a host: the folder (the parent of a file whose name has a dot) in the pane, over its SSH connection.
+      let pane = side ?? engine.focusedSide
+      app.leaveGit(to: .files)
+      let name = (path as NSString).lastPathComponent
+      if name.contains(".") && path != repo.path {
+        // NSString writes ssh:/host/… for the parent, which locations read as well.
+        engine.navigate(pane, to: (path as NSString).deletingLastPathComponent, focus: name)
+      } else {
+        engine.navigate(pane, to: path)
+      }
+      app.focusPane(pane)
+      return
+    }
     let url = URL(fileURLWithPath: path)
     var isFolder: ObjCBool = false
     let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isFolder)
@@ -1224,6 +1283,66 @@ final class GitController {
     case "git_cancel": cancelRunning(); return true
     case "git_continue": continueOperation(); return true
     case "git_search": searchFocusRequest &+= 1; return true
+    case "git_pin": pinCursorFile(); return true
+    case "git_unfold_merges":
+      // View › Unfold All Merges: the standing choice (git.unfold_merges).
+      app?.preferences.git.unfoldMerges.toggle()
+      applyHistoryOptions()
+      return true
+    case "git_file_history":
+      if let file = cursorFile { fileHistory(file.path) } else { app?.flash("Put the cursor on a file first") }
+      return true
+    case "git_show_in_git": fromFiles(.show); return true
+    case "git_editor_blame": fromEditor("blame"); return true
+    case "git_editor_history": fromEditor("history"); return true
+    case "git_editor_line_history": fromEditor("line"); return true
+    case "git_editor_changes": fromEditor("changes"); return true
+    case "git_add_submodule": app?.sheet = .git(.addSubmodule); return true
+    case "git_apply_patch": app?.sheet = .git(.applyPatch(nil)); return true
+    case "git_lfs_patterns": app?.sheet = .git(.lfsPatterns); return true
+    case "git_custom_commands": app?.sheet = .git(.customCommands); return true
+    case "git_repo_settings": app?.sheet = .git(.repoSettings); return true
+    case "git_commit_options": app?.sheet = .git(.commitOptions); return true
+    case "git_diff_style":
+      // Unified or side by side; Auto follows the width again from Settings.
+      let current = app?.preferences.git.diffStyle ?? .auto
+      let shownSideBySide = current == .sideBySide || (current == .auto && autoSideBySide)
+      app?.preferences.git.diffStyle = shownSideBySide ? .unified : .sideBySide
+      return true
+    case "git_stage_pattern": stageByPattern(unstage: false); return true
+    case "git_unstage_pattern": stageByPattern(unstage: true); return true
+    case "git_flow_setup": app?.sheet = .git(.workflowSetup); return true
+    case "git_flow_start":
+      if workflow == nil { app?.sheet = .git(.workflowSetup) } else { app?.sheet = .git(.workflowStart) }
+      return true
+    case "git_flow_finish", "git_flow_publish", "git_flow_rebase":
+      guard let w = workflow, w.kind(of: repo.branch) != nil else { app?.flash("Check out a feature, bugfix, release, hotfix or support branch first"); return true }
+      if id == "git_flow_finish" { app?.sheet = .git(.workflowFinish(repo.branch)) }
+      if id == "git_flow_publish" { publishWorkflowBranch(repo.branch) }
+      if id == "git_flow_rebase" { rebaseWorkflowBranch(repo.branch) }
+      return true
+    case "git_lfs_fetch": lfsFetch(); return true
+    case "git_lfs_track":
+      if let file = cursorFile { app?.sheet = .git(.lfsTrack(file.path)) } else { app?.flash("Put the cursor on a file first") }
+      return true
+    case "git_create_patch":
+      if !selectedOIDs.isEmpty { createPatch(.commits(selectedOIDs)) } else { createPatch(.staged) }
+      return true
+    case "git_copy_patch":
+      if !selectedOIDs.isEmpty { copyPatch(.commits(selectedOIDs)) } else { copyPatch(.staged) }
+      return true
+    case "git_files_apply_patch": fromFiles(.applyPatch); return true
+    case "git_update_submodules": updateSubmodule(nil); return true
+    case "git_new_worktree": app?.sheet = .git(.newWorktree); return true
+    case "git_prune_worktrees": run("Prune Worktrees", [GitStep(["worktree", "prune"])]); return true
+    case "git_files_history": fromFiles(.history); return true
+    case "git_files_blame": fromFiles(.blame); return true
+    case "git_tree_at_commit":
+      if case .commit(let oid) = selection { showAllFiles(oid, !allFilesCommits.contains(oid)) } else { app?.flash("Select a commit first") }
+      return true
+    case "git_blame":
+      if let file = cursorFile { openBlame(file.path, rev: file.rev) } else { app?.flash("Put the cursor on a file first") }
+      return true
     case "git_save_query": saveQuery(); return true
     case "git_undo": undo(); return true
     case "git_redo": redo(); return true

@@ -1,0 +1,181 @@
+{
+  "id": "git_more",
+  "title": "Worktrees, patches and settings",
+  "order": 43,
+  "duration": 45,
+  "chapter": "git",
+  "needs": {
+    "git": true
+  },
+  "summary": "Another branch checked out in its own folder; patches made and applied; submodules, LFS, your own commands, and the repository's settings.",
+  "covers": {
+    "anchors": [
+      "git.refs"
+    ],
+    "commands": [
+      "git_new_worktree",
+      "git_prune_worktrees",
+      "git_add_submodule",
+      "git_update_submodules",
+      "git_create_patch",
+      "git_copy_patch",
+      "git_apply_patch",
+      "git_lfs_track",
+      "git_lfs_patterns",
+      "git_lfs_fetch",
+      "git_custom_commands",
+      "git_repo_settings"
+    ]
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects/field-guide",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_more.a-c92d18e1c1-1",
+      "presentation": {
+        "id": "git_more.introduction",
+        "title": "Worktrees, patches and settings",
+        "narration": "Another branch checked out in its own folder; patches made and applied; submodules, LFS, your own commands, and the repository's settings.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_more.a-e71c98b451-1"
+    },
+    {
+      "keys": [
+        "@show_git"
+      ],
+      "id": "git_more.a-7d1a9c4c99-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide"
+        }
+      },
+      "timeout": 20,
+      "id": "git_more.a-4eee0c8302-1"
+    },
+    {
+      "caption": "A worktree",
+      "sub": "Another branch checked out in a folder of its own, beside the repository, sharing its history",
+      "id": "git_more.a-60f9bf0a95-1",
+      "presentation": {
+        "id": "git_more.a-worktree",
+        "title": "A worktree",
+        "narration": "A worktree. Another branch checked out in a folder of its own, beside the repository, sharing its history.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_new_worktree"
+      ],
+      "id": "git_more.a-5c2f4f7fd0-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-new-worktree"
+      },
+      "timeout": 10,
+      "id": "git_more.a-2c940e150e-1"
+    },
+    {
+      "wait": {
+        "text_focus": true
+      },
+      "id": "git_more.a-0be37b237d-1"
+    },
+    {
+      "type": "tour",
+      "id": "git_more.a-6ab9d2d37c-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_more.a-aec4a9cde4-1"
+    },
+    {
+      "click": "git.sheet.ok",
+      "id": "git_more.a-e85da3d499-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.worktree[name=field-guide-tour]"
+      },
+      "timeout": 20,
+      "id": "git_more.a-dd21d8c037-1"
+    },
+    {
+      "highlight": "git.refs",
+      "hold": 1800,
+      "id": "git_more.a-eb418352af-1"
+    },
+    {
+      "caption": "Patches",
+      "sub": "Any commit, file or set of changes can be saved or copied as a patch; Apply Patch takes one from a file or the clipboard",
+      "id": "git_more.a-3c52daf019-1",
+      "presentation": {
+        "id": "git_more.patches",
+        "title": "Patches",
+        "narration": "Patches. Any commit, file or set of changes can be saved or copied as a patch; Apply Patch takes one from a file or the clipboard.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 2200,
+      "id": "git_more.a-1255e084a1-1"
+    },
+    {
+      "caption": "Repository Settings",
+      "sub": "Git's common settings, each with where its value comes from, for this repository or for you",
+      "id": "git_more.a-4a052d6392-1",
+      "presentation": {
+        "id": "git_more.repository-settings",
+        "title": "Repository Settings",
+        "narration": "Repository Settings. Git's common settings, each with where its value comes from, for this repository or for you.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_repo_settings"
+      ],
+      "id": "git_more.a-1e8979b595-1"
+    },
+    {
+      "wait": {
+        "sheet": "git-repo-settings"
+      },
+      "timeout": 10,
+      "id": "git_more.a-8ceb1b3987-1"
+    },
+    {
+      "pause": 2200,
+      "id": "git_more.a-1255e084a1-2"
+    },
+    {
+      "click": "git.sheet.done",
+      "id": "git_more.a-276e053c03-1"
+    },
+    {
+      "wait": {
+        "sheet": null
+      },
+      "id": "git_more.a-0f1fbb49b0-1"
+    },
+    {
+      "uncaption": true,
+      "id": "git_more.a-4df2c52c18-1"
+    }
+  ]
+}

@@ -281,6 +281,8 @@ void                      remove_bookmark(const std::string& encoded);
 // (scene_socket) or runs it in a terminal view.
 std::string open_in_editor();
 std::string open_file_in_editor(const std::string& path, int side);
+// The files handed to the editor, the most recent last; an SSH file as ssh://host/path.
+StringList editor_opened_files();
 std::string switch_to_editor();
 struct RestartResult {
   int         status = 2;  // 0 ready, 1 needs confirmation to import a legacy checkpoint, 2 failed

@@ -9,6 +9,8 @@ import Observation
 @MainActor @Observable
 public final class Engine {
   public static let shared = Engine()
+  /// Blame documents already converted, by key, with the version they had.
+  var blameCache: [String: GitBlame] = [:]
 
   public private(set) var left = PaneSnapshot()
   public private(set) var right = PaneSnapshot()
@@ -332,6 +334,8 @@ public final class Engine {
 
   public func openInEditor() -> String? { message(fce.open_in_editor()) }
   public func openFileInEditor(_ path: String, side: Int) -> String? { message(fce.open_file_in_editor(std.string(path), Int32(side))) }
+  /// The files handed to the editor, the most recent last.
+  public var editorOpenedFiles: [String] { Engine.strings(fce.editor_opened_files()) }
   public func switchToEditor() -> String? { message(fce.switch_to_editor()) }
   /// 0 ready, 1 needs confirmation for a legacy checkpoint, 2 failed.
   public func restartEditor(allowLegacy: Bool) -> (status: Int, error: String) {

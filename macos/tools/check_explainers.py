@@ -23,7 +23,7 @@ SWIFT = ROOT / 'macos/Sources'
 
 RUNNER_STEPS = {'caption', 'uncaption', 'chapter', 'highlight', 'unhighlight', 'spotlight', 'unspotlight', 'stamp', 'point',
                 'click', 'drag', 'keys', 'type', 'pause', 'wait', 'wait_not', 'expect', 'try'}
-HOST_STEPS = {'open_tabs', 'navigate', 'focus', 'cursor', 'command', 'set_transfer_speed', 'set_preference', 'open_window',
+HOST_STEPS = {'open_tabs', 'navigate', 'focus', 'cursor', 'command', 'fc_git', 'set_transfer_speed', 'set_preference', 'open_window',
               'close_window', 'front', 'dismiss_sheet', 'touch', 'crash', 'relaunch', 'editor_type', 'notice', 'editor_keys',
               'remove_bookmark', 'remember', 'run_script'}
 OPTIONS = {'hold', 'timeout', 'gap', 'ms', 'as_job', 'sub', 'nth', 'approach_ms', 'speed', 'note', 'id', 'presentation'}

@@ -52,6 +52,7 @@ struct GitHistoryTable: NSViewRepresentable {
     private var rows: [Int: GitHistoryRow] = [:]
     private var generation: UInt64 = .max
     private var searchRevision: UInt64 = .max
+    private var labelsKey = ""
     private var searching = false
     private var tab: UInt64 = 0
     private var count = 0
@@ -108,7 +109,13 @@ struct GitHistoryTable: NSViewRepresentable {
           table.reloadData()
         }
       } else {
-        // The working tree row's summary and labels can change without the list changing.
+        // Labels (references, stashes) can change without the list changing: their rows are fetched again.
+        let labels = git.refs.map { $0.full + "\u{1f}" + $0.target }.joined(separator: "\n") + "\u{1e}" + git.stashes.map(\.oid).joined(separator: "\n")
+        if labels != labelsKey {
+          labelsKey = labels
+          rows.removeAll()
+        }
+        // The working tree row's summary can change too.
         let visible = table.rows(in: table.visibleRect)
         if visible.length > 0 { table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0]) }
       }
@@ -149,6 +156,34 @@ struct GitHistoryTable: NSViewRepresentable {
 
     func numberOfRows(in tableView: NSTableView) -> Int { count }
 
+    /// Unfolds or folds a merge's side branch; false when the row isn't a merge that can.
+    func foldMerge(at index: Int, unfold: Bool) -> Bool {
+      guard index >= 0, let row = row(index), row.parents > 1, !app.preferences.git.unfoldMerges else { return false }
+      let unfolded = git.unfoldedMerges.contains(row.oid)
+      guard unfold != unfolded else { return false }
+      git.setMergeUnfolded(row.oid, unfold)
+      return true
+    }
+
+    /// The commits an operation in progress involves (spec 13.1): what is applied, the target, a merge's tips.
+    private func operationMark(_ oid: String) -> String? {
+      let repo = git.repo
+      guard !repo.operation.isEmpty else { return nil }
+      func same(_ other: String) -> Bool { !other.isEmpty && (oid.hasPrefix(other) || other.hasPrefix(oid)) }
+      switch repo.operation {
+      case "merge":
+        if same(repo.operationIncoming) { return "merging in" }
+        if same(repo.headOID) { return "merging into" }
+      case "rebase":
+        if same(repo.operationIncoming) { return "applying" }
+        if same(repo.operationOnto) { return "onto" }
+      case "cherry-pick": if same(repo.operationIncoming) { return "picking" }
+      case "revert": if same(repo.operationIncoming) { return "reverting" }
+      default: break
+      }
+      return nil
+    }
+
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
       let id = NSUserInterfaceItemIdentifier("history-cell")
       let cell = (tableView.makeView(withIdentifier: id, owner: nil) as? GitHistoryCell) ?? {
@@ -161,7 +196,9 @@ struct GitHistoryTable: NSViewRepresentable {
       if hasWorkingTree && index == 0 {
         cell.configureWorkingTree(summary: GitRepositoryView.summary(git.repo), operation: git.repo.operation)
       } else if let row = row(index) {
-        cell.configure(row, timeFormat: app.preferences.git.timeFormat, marks: searching ? git.searchWords : [])
+        cell.showStashes = app.preferences.git.stashesInHistory
+        cell.foldable = !app.preferences.git.unfoldMerges && !searching
+        cell.configure(row, timeFormat: app.preferences.git.timeFormat, marks: searching ? git.searchWords : [], operation: operationMark(row.oid))
       }
       return cell
     }
@@ -201,6 +238,10 @@ struct GitHistoryTable: NSViewRepresentable {
         }
       }
       menu.addItem(.separator())
+      if row.parents > 1 && !app.preferences.git.unfoldMerges {
+        let unfolded = git.unfoldedMerges.contains(row.oid)
+        menu.addItem(ClosureMenuItem(title: unfolded ? "Fold the Merged Branch" : "Unfold the Merged Branch") { git.setMergeUnfolded(row.oid, !unfolded) })
+      }
       menu.addItem(ClosureMenuItem(title: "Search by This Author") { git.searchAuthor(row.author) })
       for label in row.refs.prefix(3) {
         let parts = label.split(separator: ":", maxSplits: 1).map(String.init)
@@ -230,6 +271,16 @@ struct GitHistoryTable: NSViewRepresentable {
         }
       }
       menu.addItem(.separator())
+      menu.addItem(ClosureMenuItem(title: selected.count > 1 ? "Create Patches…" : "Create Patch…") { git.createPatch(.commits(selected)) })
+      menu.addItem(ClosureMenuItem(title: "Copy as Patch") { git.copyPatch(.commits(selected)) })
+      var context = GitCommandContext()
+      context.commit = row.oid
+      let custom = git.customMenuItems("commit", context)
+      if !custom.isEmpty {
+        menu.addItem(.separator())
+        for item in custom { menu.addItem(item) }
+      }
+      menu.addItem(.separator())
       menu.addItem(ClosureMenuItem(title: "Copy Hash") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(row.oid, forType: .string) })
       menu.addItem(ClosureMenuItem(title: "Copy Short Hash") {
         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(String(row.oid.prefix(7)), forType: .string)
@@ -247,6 +298,11 @@ final class GitHistoryTableView: NSTableView {
     // Return opens the selected commit: the keyboard goes to its page.
     if event.keyCode == 36 || event.keyCode == 76 {
       coordinator?.open(nil)
+      return
+    }
+    // → and ← unfold and fold the merge under the cursor (spec 5.3).
+    if (event.keyCode == 124 || event.keyCode == 123), event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+       coordinator?.foldMerge(at: selectedRow, unfold: event.keyCode == 124) == true {
       return
     }
     super.keyDown(with: event)
@@ -283,10 +339,17 @@ final class GitHistoryCell: NSView {
 
   /// Words of the search to mark in the subject.
   private var marks: [String] = []
+  var showStashes = true
+  /// Merges carry a triangle: folded or unfolded (spec 5.3).
+  var foldable = false
 
-  func configure(_ row: GitHistoryRow, timeFormat: GitPreferences.TimeFormat, marks: [String] = []) {
+  /// An operation in progress involves this commit: what it is doing with it.
+  private var operation: String?
+
+  func configure(_ row: GitHistoryRow, timeFormat: GitPreferences.TimeFormat, marks: [String] = [], operation: String? = nil) {
     self.row = row
     self.marks = marks
+    self.operation = operation
     workingTree = nil
     self.timeFormat = timeFormat
     needsDisplay = true
@@ -403,15 +466,18 @@ final class GitHistoryCell: NSView {
     var textX = left + CGFloat(max(row.width, row.lane + 1)) * lane + 8
     let firstLineY: CGFloat = compact ? mid - subjectFont.pointSize * 0.65 : 4
     // Reference labels, colored like their lane.
-    for label in row.refs.prefix(4) {
+    // Stashes show as side labels unless View › Stashes in History is off (spec 5.1).
+    let labels = showStashes ? row.refs : row.refs.filter { !$0.hasPrefix("stash:") }
+    for label in labels.prefix(4) {
       let parts = label.split(separator: ":", maxSplits: 1).map(String.init)
       guard parts.count == 2 else { continue }
       let kind = parts[0], name = parts[1]
       let font = NSFont.systemFont(ofSize: smallFont.pointSize, weight: kind == "current" ? .bold : .medium)
       let color: NSColor = kind == "tag" ? (theme?.nsColor("git.ref.tag") ?? .systemOrange)
         : kind == "head" ? (theme?.nsColor("git.ref.head") ?? .systemOrange)
+        : kind == "stash" ? .systemGray
         : kind == "remote" ? (theme?.nsColor("git.ref.remote") ?? .systemGray) : laneColor(row.color)
-      let text = (kind == "tag" ? "◆ " : "") + name
+      let text = (kind == "tag" ? "◆ " : kind == "stash" ? "⧉ " : "") + (kind == "stash" && name.count > 24 ? String(name.prefix(23)) + "…" : name)
       let size = (text as NSString).size(withAttributes: [.font: font])
       let box = NSRect(x: textX, y: firstLineY + 1, width: size.width + 10, height: size.height + 2)
       let shape = NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4)
@@ -427,9 +493,27 @@ final class GitHistoryCell: NSView {
       textX = box.maxX + 5
       if textX > bounds.width * 0.6 { break }
     }
-    if row.refs.count > 4 {
-      ("+\(row.refs.count - 4)" as NSString).draw(at: NSPoint(x: textX, y: firstLineY + 2), withAttributes: [.font: smallFont, .foregroundColor: secondary])
+    if labels.count > 4 {
+      ("+\(labels.count - 4)" as NSString).draw(at: NSPoint(x: textX, y: firstLineY + 2), withAttributes: [.font: smallFont, .foregroundColor: secondary])
       textX += 22
+    }
+    if let operation {
+      let font = NSFont.systemFont(ofSize: smallFont.pointSize, weight: .semibold)
+      let color = theme?.nsColor("git.banner.warning") ?? .systemOrange
+      let text = "▸ " + operation
+      let size = (text as NSString).size(withAttributes: [.font: font])
+      let box = NSRect(x: textX, y: firstLineY + 1, width: size.width + 10, height: size.height + 2)
+      color.withAlphaComponent(selected ? 0.5 : 0.22).setFill()
+      NSBezierPath(roundedRect: box, xRadius: 4, yRadius: 4).fill()
+      (text as NSString).draw(at: NSPoint(x: box.minX + 5, y: box.minY + 1),
+                              withAttributes: [.font: font, .foregroundColor: selected ? NSColor.alternateSelectedControlTextColor : NSColor.labelColor])
+      textX = box.maxX + 5
+    }
+    if foldable && row.parents > 1 {
+      // ▸ folded: the side branch is hidden; ▾ unfolded.
+      let glyph = row.folded ? "▸" : "▾"
+      (glyph as NSString).draw(at: NSPoint(x: textX, y: firstLineY + 1), withAttributes: [.font: smallFont, .foregroundColor: secondary])
+      textX += 12
     }
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = .byTruncatingTail

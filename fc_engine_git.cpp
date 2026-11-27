@@ -3,6 +3,7 @@
 #include "fc_engine_git_internal.hpp"
 #include "git_undo.hpp"
 #include "git_search.hpp"
+#include "git_blame.hpp"
 #include "git_service.hpp"
 
 #include <boost/filesystem.hpp>
@@ -270,10 +271,18 @@ struct LabelCache {
 const std::vector<std::string>* labels_for(fcgit::Repository& repo, const std::string& oid) {
   static LabelCache cache;
   const auto&       refs = repo.refs();
-  if (cache.repo != repo.id() || cache.revision != refs.revision) {
+  const auto revision = refs.revision * 1000003ull + repo.stashes().revision;
+  if (cache.repo != repo.id() || cache.revision != revision) {
     cache.repo     = repo.id();
-    cache.revision = refs.revision;
+    cache.revision = revision;
     cache.labels.clear();
+    // Stashes as side labels on the commit they were made on (spec 5.1), after the references.
+    for (const auto& stash : repo.stashes().stashes) {
+      if (stash.base.empty()) continue;
+      auto subject = stash.subject;
+      if (auto colon = subject.find(": "); colon != std::string::npos) subject = subject.substr(colon + 2);
+      cache.labels[stash.base].push_back("stash:" + subject);
+    }
     if (refs.head_ref.empty() && !refs.head_oid.empty()) cache.labels[refs.head_oid].push_back("head:HEAD");
     for (const auto& ref : refs.refs) {
       if (is_remote_head(ref.full)) continue;
@@ -381,6 +390,7 @@ GitHistoryRows git_history_rows(uint64_t tab, int64_t from, int64_t count) {
     row.commit_time = c.record.commit_time;
     row.parents     = int(c.record.parents.size());
     row.parent_oids = c.record.parents;
+    row.folded      = c.folded;
     row.lane        = c.graph.lane;
     row.color       = c.graph.color;
     row.width       = c.graph.width;
@@ -422,6 +432,17 @@ void git_set_history_options(uint64_t tab, int order, int64_t limit, bool first_
   options.first_parent = first_parent;
   options.current_only = current_only;
   options.hidden       = hidden;
+  options.fold_merges  = repo->history_options().fold_merges;
+  options.unfolded     = repo->history_options().unfolded;
+  repo->set_history_options(std::move(options));
+}
+
+void git_set_history_folding(uint64_t tab, bool fold, const GitStringList& unfolded) {
+  auto* repo = repo_of(tab);
+  if (!repo) return;
+  auto options        = repo->history_options();
+  options.fold_merges = fold;
+  options.unfolded    = std::set<std::string>(unfolded.begin(), unfolded.end());
   repo->set_history_options(std::move(options));
 }
 
@@ -689,7 +710,7 @@ uint64_t start_action(uint64_t tab, const std::string& name, fcgit::Repository::
     if (finish) finish(r);
     if (r.ok && r.before && r.after) {
       const auto& kind     = r.undo_kind;
-      const bool  files    = kind == "discard" || kind == "delete" || kind == "discard_lines";
+      const bool  files    = kind == "discard" || kind == "delete" || kind == "discard_lines" || kind == "restore";
       const bool  changed  = !(*r.before == *r.after);
       const bool  snapshot = !r.value.empty() && !r.snapshot_paths.empty();
       if (auto* repo = repo_of(tab); repo && (changed || kind == "remote" || kind == "apply" || (files && snapshot))) {
@@ -921,15 +942,13 @@ uint64_t git_delete_untracked(uint64_t tab, const GitStringList& paths) {
     r.snapshot_paths = without(paths, skipped);
     int removed = 0;
     for (const auto& path : paths) {
-      boost::system::error_code ec;
-      auto full = boost::filesystem::path(p.work) / path;
-      // Only inside the working tree, never the repository itself.
-      auto rel = full.lexically_normal().lexically_relative(boost::filesystem::path(p.work).lexically_normal());
-      if (rel.empty() || rel.native().rfind("..", 0) == 0 || rel.native().rfind(".git", 0) == 0) continue;
-      removed += boost::filesystem::remove_all(full, ec) > 0;
-      if (ec) {
+      // Only inside the working tree, never the repository itself; here or on a host.
+      std::string error;
+      auto        n = fcgit::remove_below(p.work, {path}, error);
+      if (n > 0) removed += n;
+      if (!error.empty()) {
         r.ok      = false;
-        r.message = "Couldn't delete " + path + ": " + ec.message();
+        r.message = "Couldn't delete " + path + ": " + error;
         return r;
       }
     }
@@ -976,7 +995,7 @@ uint64_t apply_commit_change(uint64_t tab, const fcgit::DiffDocument& doc, const
     std::vector<std::string> skipped;
     std::string              error;
     boost::system::error_code ec;
-    if (boost::filesystem::exists(boost::filesystem::path(p.work) / path, ec)) {
+    if ((void)ec, fcgit::path_exists(p.work + "/" + path)) {
       fcgit::snapshot(c, id, p, {path}, name + " " + path, {}, skipped, error);
       if (!error.empty()) {
         r.ok      = false;
@@ -1096,7 +1115,7 @@ uint64_t git_commit_changes(uint64_t tab, const GitCommitOptions& options) {
     fcgit::ActionResult r;
     // Committing a merge: undo puts the branch back and the working tree with it, not a staged merge result.
     boost::system::error_code ec;
-    if (boost::filesystem::exists(boost::filesystem::path(p.git_dir) / "MERGE_HEAD", ec)) r.undo_kind = "normal";
+    if (fcgit::path_exists(p.git_dir + "/MERGE_HEAD")) r.undo_kind = "normal";
     // Signing may ask for a passphrase.
     if (!step(c, id, p, args, name, r, options.message, true, true)) {
       if (r.kind == fcgit::ErrorKind::Unknown && r.output.find("hook") != std::string::npos) r.kind = fcgit::ErrorKind::HookFailed;
@@ -1110,6 +1129,45 @@ uint64_t git_commit_changes(uint64_t tab, const GitCommitOptions& options) {
     r.message   = std::string(options.amend ? "Amended " : "Committed ") + r.value.substr(0, 7);
     return r;
   }, fcgit::RefreshAll, "soft");
+}
+
+uint64_t git_write_staged(uint64_t tab, const std::string& path, const std::string& text) {
+  return start_action(tab, "Edit Staged Version", [path, text](fcgit::GitContext& c, const fcgit::RepoPaths& p, uint64_t id) {
+    fcgit::ActionResult r;
+    auto run = [&](std::vector<std::string> args, const std::string& input, bool feed) {
+      fcgit::GitCommand command;
+      command.cwd        = p.work.empty() ? p.git_dir : p.work;
+      command.read       = false;
+      command.args       = std::move(args);
+      command.input      = input;
+      command.feed_input = feed;
+      return fcgit::run_git(c, command, id, "Edit Staged Version", true);
+    };
+    // The staged entry's mode stays; the new contents get a blob of their own.
+    auto entry = run({"ls-files", "-s", "--", path}, "", false);
+    auto mode  = entry.out.substr(0, entry.out.find(' '));
+    if (!entry.ok() || mode.size() != 6) {
+      r.ok      = false;
+      r.message = path + " isn't staged";
+      return r;
+    }
+    auto blob = run({"hash-object", "-w", "--stdin", "--path", path}, text, true);
+    auto oid  = fcgit::split_lines(blob.out);
+    if (!blob.ok() || oid.empty()) {
+      r.ok      = false;
+      r.message = "Couldn't store the text: " + first_line(blob.err);
+      return r;
+    }
+    auto updated = run({"update-index", "--cacheinfo", mode + "," + oid[0] + "," + path}, "", false);
+    r.output     = updated.out + updated.err;
+    if (!updated.ok()) {
+      r.ok      = false;
+      r.message = "Couldn't stage the text: " + first_line(updated.err);
+      return r;
+    }
+    r.message = "The staged version of " + path + " was changed";
+    return r;
+  });
 }
 
 std::string git_config_get(uint64_t tab, const std::string& key) {
@@ -1161,8 +1219,8 @@ std::map<std::string, std::string>& pending_messages() {
 }
 bool rebase_in_progress(const fcgit::RepoPaths& p) {
   boost::system::error_code ec;
-  return boost::filesystem::exists(boost::filesystem::path(p.git_dir) / "rebase-merge", ec) ||
-         boost::filesystem::exists(boost::filesystem::path(p.git_dir) / "rebase-apply", ec);
+  (void)ec;
+  return fcgit::path_exists(p.git_dir + "/rebase-merge") || fcgit::path_exists(p.git_dir + "/rebase-apply");
 }
 std::string quoted_helper() {
   auto* g = git();
@@ -1200,6 +1258,12 @@ uint64_t git_run(uint64_t tab, const std::string& name, const GitStepList& steps
     if (rebase_step && at != pending_messages().end()) {
       messages_dir = at->second;
       helper       = quoted_helper();
+      if (fcgit::is_on_host(messages_dir)) {
+        // On a host: the script next to the messages, and the paths as the host sees them.
+        auto folder  = fcgit::split_host(boost::filesystem::path(messages_dir).parent_path().native()).path;
+        helper       = "sh " + fcgit::sh_quote(folder + "/editor.sh");
+        messages_dir = folder + "/messages";
+      }
     }
   }
   const auto repo_path = repo_of(tab) ? repo_key(repo_of(tab)) : std::string();
@@ -1208,7 +1272,13 @@ uint64_t git_run(uint64_t tab, const std::string& name, const GitStepList& steps
     auto at = pending_messages().find(repo_path);
     if (at == pending_messages().end()) return;
     boost::system::error_code ec;
-    boost::filesystem::remove_all(boost::filesystem::path(at->second).parent_path(), ec);
+    auto folder = boost::filesystem::path(at->second).parent_path();
+    if (fcgit::is_on_host(folder.native())) {
+      std::string error;
+      fcgit::remove_below(folder.parent_path().native(), {folder.filename().native()}, error);
+    } else {
+      boost::filesystem::remove_all(folder, ec);
+    }
     pending_messages().erase(at);
   };
   return start_action(tab, name, [steps, name, token, kind, stash_name, messages_dir, helper, rebase_step](fcgit::GitContext& c, const fcgit::RepoPaths& p, uint64_t id) {
@@ -1222,7 +1292,8 @@ uint64_t git_run(uint64_t tab, const std::string& name, const GitStepList& steps
     }
     {
       boost::system::error_code ec;
-      if (kind == "soft" && boost::filesystem::exists(boost::filesystem::path(p.git_dir) / "MERGE_HEAD", ec)) r.undo_kind = "normal";
+      (void)ec;
+      if (kind == "soft" && fcgit::path_exists(p.git_dir + "/MERGE_HEAD")) r.undo_kind = "normal";
     }
     for (const auto& s : steps) {
       if (token->cancelled()) {
@@ -1246,6 +1317,10 @@ uint64_t git_run(uint64_t tab, const std::string& name, const GitStepList& steps
       r.ok      = false;
       r.kind    = result.cancelled ? fcgit::ErrorKind::Cancelled : fcgit::classify_error(result.exit_code, result.err, result.out);
       r.message = result.cancelled ? name + " was cancelled" : name + " failed: " + first_line(result.err.empty() ? result.out : result.err);
+      // On an SSH host, git can't ask this Mac for a password of the host's own remotes (spec 20.6).
+      if (r.kind == fcgit::ErrorKind::AuthenticationFailed && fcgit::is_on_host(p.work))
+        r.message += ". The host's git can't ask for a password from here: give " + fcgit::split_host(p.work).host +
+                     " an SSH key or a credential helper for that remote";
       return r;
     }
     r.message = name + " done";
@@ -1350,6 +1425,25 @@ void git_request_conflict(uint64_t tab, const std::string& path) {
     });
 }
 
+void git_request_conflict_files(uint64_t tab, const std::string& base, const std::string& ours, const std::string& theirs,
+                                const std::string& merged) {
+  auto* repo = repo_of(tab);
+  if (!repo) return;
+  auto key = std::to_string(tab) + "\x1f" + merged;
+  if (conflicts_pending().count(key)) return;
+  conflicts_pending().insert(key);
+  auto context = git()->context();
+  auto cwd     = repo->paths().work.empty() ? repo->paths().git_dir : repo->paths().work;
+  auto id      = repo->id();
+  repo->background<fcgit::ConflictDocument>(
+    [context, id, cwd, base, ours, theirs, merged] { return fcgit::make_conflict_files(*context, id, cwd, base, ours, theirs, merged); },
+    [key, tab](fcgit::ConflictDocument doc) {
+      conflicts_pending().erase(key);
+      conflicts()[key] = std::move(doc);
+      if (auto* repo = repo_of(tab)) repo->notify();
+    });
+}
+
 GitConflictInfo git_conflict(uint64_t tab, const std::string& path) {
   GitConflictInfo out;
   auto            at = conflicts().find(std::to_string(tab) + "\x1f" + path);
@@ -1360,9 +1454,9 @@ GitConflictInfo git_conflict(uint64_t tab, const std::string& path) {
   out.binary      = doc.binary;
   out.error       = doc.error;
   out.path        = doc.path;
-  for (const auto& b : doc.blocks) out.blocks.push_back({b.conflict, b.text, b.ours, b.base, b.theirs});
+  for (const auto& b : doc.blocks) out.blocks.push_back({b.conflict, b.text, b.ours, b.base, b.theirs, b.side});
   out.edited = doc.edited;
-  for (const auto& b : doc.file_blocks) out.file_blocks.push_back({b.conflict, b.text, b.ours, b.base, b.theirs});
+  for (const auto& b : doc.file_blocks) out.file_blocks.push_back({b.conflict, b.text, b.ours, b.base, b.theirs, b.side});
   return out;
 }
 
@@ -1370,20 +1464,94 @@ uint64_t git_save_resolution(uint64_t tab, const std::string& path, const std::s
   conflicts().erase(std::to_string(tab) + "\x1f" + path);
   return start_action(tab, stage ? "Save and Stage" : "Save", [path, text, stage](fcgit::GitContext& c, const fcgit::RepoPaths& p, uint64_t id) {
     fcgit::ActionResult r;
-    auto full = boost::filesystem::path(p.work) / path;
-    {
-      std::ofstream out(full.native(), std::ios::binary | std::ios::trunc);
-      out << text;
-      if (!out) {
-        r.ok      = false;
-        r.message = "Couldn't write " + path;
-        return r;
-      }
+    if (!fcgit::write_file(p.work + "/" + path, text)) {
+      r.ok      = false;
+      r.message = "Couldn't write " + path;
+      return r;
     }
     if (stage && !step(c, id, p, {"add", "--", path}, "Mark as Resolved", r)) return r;
     r.message = stage ? "Resolved " + path : "Saved " + path;
     return r;
   });
+}
+
+uint64_t git_save_version(uint64_t tab, const std::string& rev, const std::string& path, const std::string& destination) {
+  return start_action(tab, "Save a Copy", [rev, path, destination](fcgit::GitContext& c, const fcgit::RepoPaths& p, uint64_t id) {
+    fcgit::ActionResult r;
+    fcgit::GitCommand   type;
+    type.cwd  = p.work.empty() ? p.git_dir : p.work;
+    type.args = {"cat-file", "-t", rev + ":" + path};
+    auto kind = fcgit::split_lines(fcgit::run_git(c, type, id, "Save a Copy", false).out);
+    if (kind.empty()) {
+      r.ok      = false;
+      r.message = path + " isn't in " + rev.substr(0, 9);
+      return r;
+    }
+    if (kind[0] == "blob") {
+      fcgit::GitCommand blob = type;
+      blob.args = {"cat-file", "blob", rev + ":" + path};
+      auto data = fcgit::run_git(c, blob, id, "Save a Copy", false);
+      std::ofstream out(destination, std::ios::binary | std::ios::trunc);
+      out << data.out;
+      if (!data.ok() || !out) {
+        r.ok      = false;
+        r.message = "Couldn't write " + destination;
+        return r;
+      }
+      r.message = "Saved " + path + " as of " + rev.substr(0, 7);
+      return r;
+    }
+    // A folder: everything below it, through git archive and tar.
+    fcgit::GitCommand archive = type;
+    archive.args = {"archive", "--format=tar", rev, "--", path};
+    auto tar     = fcgit::run_git(c, archive, id, "Save a Copy", false);
+    if (!tar.ok()) {
+      r.ok      = false;
+      r.message = "git archive failed: " + first_line(tar.err);
+      return r;
+    }
+    boost::system::error_code ec;
+    boost::filesystem::create_directories(destination, ec);
+    // The destination is the folder itself: what is below path/ goes straight into it.
+    auto trimmed = path;
+    while (!trimmed.empty() && trimmed.back() == '/') trimmed.pop_back();
+    auto        depth = trimmed.empty() ? 0 : std::count(trimmed.begin(), trimmed.end(), '/') + 1;
+    fcgit::ProcessSpec untar;
+    untar.argv       = {"/usr/bin/tar", "-x", "-f", "-", "-C", destination};
+    if (depth > 0) untar.argv.push_back("--strip-components=" + std::to_string(depth));
+    untar.input      = tar.out;
+    untar.feed_input = true;
+    auto x           = fcgit::run_process(untar);
+    if (!x.ok()) {
+      r.ok      = false;
+      r.message = "Couldn't unpack into " + destination + ": " + first_line(x.err);
+      return r;
+    }
+    r.message = "Saved " + path + " as of " + rev.substr(0, 7);
+    return r;
+  });
+}
+
+uint64_t git_restore_version(uint64_t tab, const std::string& rev, const std::string& path) {
+  return start_action(tab, "Restore This Version", [rev, path](fcgit::GitContext& c, const fcgit::RepoPaths& p, uint64_t id) {
+    fcgit::ActionResult      r;
+    std::vector<std::string> skipped;
+    std::string              error;
+    boost::system::error_code ec;
+    if ((void)ec, fcgit::path_exists(p.work + "/" + path)) {
+      r.value = fcgit::snapshot(c, id, p, {path}, "Restore " + path + " as of " + rev.substr(0, 7), {}, skipped, error);
+      if (!error.empty()) {
+        r.ok      = false;
+        r.message = error + "; nothing was restored";
+        return r;
+      }
+      if (skipped.empty()) r.snapshot_paths = {path};
+    }
+    r.undo_message = rev;
+    if (step(c, id, p, {"restore", "--source=" + rev, "--worktree", "--", path}, "Restore This Version", r))
+      r.message = "Restored " + path + " as of " + rev.substr(0, 7);
+    return r;
+  }, fcgit::RefreshAll, "restore");
 }
 
 uint64_t git_reset(uint64_t tab, const std::string& commit, int mode) {
@@ -1412,16 +1580,37 @@ uint64_t git_reset(uint64_t tab, const std::string& commit, int mode) {
 }
 
 
+namespace {
+// fc-git-editor for a host (spec 12.3, 20.6): the prepared to-do list, and the message for the commit the rebase is at.
+const char* const kHostEditorScript =
+  "#!/bin/sh\n"
+  "case \"$1\" in *git-rebase-todo)\n"
+  "  if [ -n \"$FC_GIT_TODO\" ]; then cp \"$FC_GIT_TODO\" \"$1\"; exit 0; fi\n"
+  "  if [ -n \"$FC_GIT_ACTIONS\" ]; then awk 'NR==FNR { a[$1]=$2; b[$1]=$3; next } ($1==\"pick\"||$1==\"p\") { for (k in a) if (index($2,k)==1 || index(k,$2)==1)"
+  " { $1=a[k]; print; if (b[k]==\"break\") print \"break\"; next } } { print }' \"$FC_GIT_ACTIONS\" \"$1\" > \"$1.fc\" && mv \"$1.fc\" \"$1\"; fi\n"
+  "  exit 0;;\n"
+  "esac\n"
+  "[ -n \"$FC_GIT_MESSAGES\" ] || exit 0\n"
+  "done=\"$(dirname \"$1\")/rebase-merge/done\"\n"
+  "[ -f \"$done\" ] || exit 0\n"
+  "oid=$(grep -v '^#' \"$done\" | grep -v '^ *$' | tail -1 | awk '{print ($2 == \"-C\" || $2 == \"-c\") ? $3 : $2}')\n"
+  "for f in \"$FC_GIT_MESSAGES\"/*.msg; do [ -f \"$f\" ] || continue; k=$(basename \"$f\" .msg);"
+  " case \"$k\" in \"$oid\"*) cp \"$f\" \"$1\"; rm \"$f\"; exit 0;; esac;"
+  " case \"$oid\" in \"$k\"*) cp \"$f\" \"$1\"; rm \"$f\"; exit 0;; esac; done\n"
+  "exit 0\n";
+}  // namespace
+
 uint64_t git_rewrite(uint64_t tab, const std::string& name, const std::string& base, const std::string& todo, const GitStringList& message_keys,
-                     const GitStringList& messages, bool autostash, bool edit_contents, bool update_refs) {
+                     const GitStringList& messages, bool autostash, bool edit_contents, bool update_refs, bool keep_merges) {
   auto* g    = git();
   auto* repo = repo_of(tab);
   if (!g || !repo || message_keys.size() != messages.size()) return 0;
   auto editor = g->context()->environment.helper;
-  if (editor.empty()) return 0;
+  // Here the helper is fc-git-editor; on a host a shell script doing the same is put in the Git directory.
+  if (editor.empty() && !fcgit::is_on_host(repo->paths().work)) return 0;
   // Other branches pointing into the range get an update-ref line after their commit (or its squash group).
   std::string plan = todo;
-  if (update_refs) {
+  if (update_refs && !keep_merges) {
     std::map<std::string, std::vector<std::string>> branches;  // oid -> refs
     for (const auto& r : repo->refs().refs)
       if (r.full.rfind("refs/heads/", 0) == 0 && !r.head && r.worktree.empty()) branches[r.oid].push_back(r.full);
@@ -1442,38 +1631,50 @@ uint64_t git_rewrite(uint64_t tab, const std::string& name, const std::string& b
     plan = out;
   }
   const auto key = repo_key(repo);
-  return start_action(tab, name, [name, base, plan, message_keys, messages, autostash, edit_contents, editor, key](
+  return start_action(tab, name, [name, base, plan, message_keys, messages, autostash, edit_contents, editor, key, keep_merges, update_refs](
                                    fcgit::GitContext& c, const fcgit::RepoPaths& p, uint64_t id) {
     fcgit::ActionResult r;
-    auto dir = boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("fc-rewrite-%%%%-%%%%");
     boost::system::error_code ec;
-    boost::filesystem::create_directories(dir / "messages", ec);
-    {
-      std::ofstream out((dir / "todo").native(), std::ios::binary);
-      out << plan;
-    }
-    for (size_t i = 0; i < messages.size(); ++i) {
-      std::ofstream out((dir / "messages" / (message_keys[i] + ".msg")).native(), std::ios::binary);
-      out << messages[i];
-    }
+    const bool on_host = fcgit::is_on_host(p.git_dir);
+    // Here: a temporary folder; on a host: one in its Git directory, with the editor as a shell script.
+    auto dir = on_host ? boost::filesystem::path(p.git_dir) / boost::filesystem::unique_path("fc-rewrite-%%%%-%%%%")
+                       : boost::filesystem::temp_directory_path() / boost::filesystem::unique_path("fc-rewrite-%%%%-%%%%");
+    if (!on_host) boost::filesystem::create_directories(dir / "messages", ec);
+    auto put = [&](const boost::filesystem::path& file, const std::string& data) {
+      if (on_host) return fcgit::write_file(file.native(), data);
+      std::ofstream out(file.native(), std::ios::binary);
+      out << data;
+      return bool(out);
+    };
+    put(dir / (keep_merges ? "actions" : "todo"), plan);
+    for (size_t i = 0; i < messages.size(); ++i) put(dir / "messages" / (message_keys[i] + ".msg"), messages[i]);
+    if (on_host) put(dir / "messages" / ".keep", "");
+    // What fc-git-editor does, for a host's shell.
+    if (on_host) put(dir / "editor.sh", kHostEditorScript);
+    auto host_dir = fcgit::split_host(dir.native()).path;
     // git runs its editors through a shell; the helper's path is quoted for it.
-    auto quoted = "'" + editor + "'";
+    auto quoted = on_host ? "sh " + fcgit::sh_quote(host_dir + "/editor.sh") : "'" + editor + "'";
     fcgit::GitCommand command;
     command.cwd    = p.work;
     command.read   = false;
     command.prompt = true;  // Re-signing rewritten commits may ask for a passphrase.
     command.args   = {"rebase", "-i"};
     if (autostash) command.args.push_back("--autostash");
+    if (keep_merges) {
+      // git builds the list, merges included; the helper changes actions in it.
+      command.args.push_back("--rebase-merges");
+      if (update_refs) command.args.push_back("--update-refs");
+    }
     command.args.push_back(base);
-    command.env = {{"GIT_SEQUENCE_EDITOR", quoted}, {"GIT_EDITOR", quoted}, {"FC_GIT_TODO", (dir / "todo").native()},
-                   {"FC_GIT_MESSAGES", (dir / "messages").native()}};
+    command.env = {{"GIT_SEQUENCE_EDITOR", quoted}, {"GIT_EDITOR", quoted}, {"FC_GIT_MESSAGES", host_dir + "/messages"}};
+    command.env.push_back(keep_merges ? std::make_pair(std::string("FC_GIT_ACTIONS"), host_dir + "/actions") : std::make_pair(std::string("FC_GIT_TODO"), host_dir + "/todo"));
     auto result = fcgit::run_git(c, command, id, name, true);
     r.output    = result.out + result.err;
     const bool stopped = rebase_in_progress(p);
     if (stopped) {
       // Continue will need the messages still to come; the folder stays until the rebase ends.
       r.value = (dir / "messages").native();
-      auto op = fcgit::read_operation(p);
+      auto op = fcgit::read_operation(c, p, id);
       if (edit_contents && result.ok() && op.stop == "edit") {
         // Take the commit apart: its changes staged, the commit gone until Save Changes.
         fcgit::GitCommand soft;
@@ -1486,6 +1687,9 @@ uint64_t git_rewrite(uint64_t tab, const std::string& name, const std::string& b
         r.message = op.stop == "edit" ? "Stopped to edit " + op.incoming.substr(0, 7) : op.stop == "break" ? "Paused" : name + " stopped";
         return r;
       }
+    } else if (on_host) {
+      std::string error;
+      fcgit::remove_below(p.git_dir, {dir.filename().native()}, error);
     } else {
       boost::filesystem::remove_all(dir, ec);
     }
@@ -1512,21 +1716,87 @@ struct ReadEntry {
   GitStringList args;
   uint64_t      revision = 0;
   bool          pending  = false;
+  bool          live     = false;  // Follows every change of the repository, not only its references.
 };
+// Live reads follow the status, the references and the configuration; finishing a read changes none of them, so it can't set
+// itself off again.
+uint64_t read_revision(fcgit::Repository& repo, bool live) {
+  return live ? (repo.status().revision * 1000003ull + repo.refs().revision) * 1000033ull + repo.config().revision : repo.refs().revision;
+}
+std::string request_read(uint64_t tab, const GitStringList& args, bool live);
 std::map<std::string, ReadEntry>& reads() {
   static std::map<std::string, ReadEntry> value;
   return value;
 }
 }  // namespace
 
-std::string git_request_read(uint64_t tab, const GitStringList& args) {
+namespace {
+std::map<std::string, std::pair<GitBlobInfo, bool>>& blobs() {  // key -> (blob, pending)
+  static std::map<std::string, std::pair<GitBlobInfo, bool>> value;
+  return value;
+}
+}  // namespace
+
+std::string git_request_blob(uint64_t tab, const std::string& object, bool reload) {
   auto* repo = repo_of(tab);
   if (!repo) return "";
-  std::string key = std::to_string(tab);
+  auto key   = std::to_string(tab) + "\x1f" + object;
+  auto& slot = blobs()[key];
+  if (slot.second || (slot.first.loaded && !reload)) return key;
+  slot.second  = true;
+  auto context = git()->context();
+  auto paths   = repo->paths();
+  auto id      = repo->id();
+  repo->background<GitBlobInfo>(
+    [context, paths, id, object] {
+      GitBlobInfo info;
+      // "worktree:path": the working tree's file, here or on the host.
+      if (object.rfind("worktree:", 0) == 0) {
+        auto data   = fcgit::read_file(paths.work + "/" + object.substr(9));
+        info.loaded = true;
+        info.ok     = data.has_value();
+        if (data) info.data.assign(data->begin(), data->end());
+        else info.error = "Can't read " + object.substr(9);
+        return info;
+      }
+      fcgit::GitCommand command;
+      command.cwd  = paths.work.empty() ? paths.git_dir : paths.work;
+      command.args = {"cat-file", "blob", object};
+      auto r       = fcgit::run_git(*context, command, id, "picture", false);
+      info.loaded = true;
+      info.ok     = r.ok();
+      if (r.ok()) info.data.assign(r.out.begin(), r.out.end());
+      else info.error = first_line(r.err);
+      return info;
+    },
+    [key, tab](GitBlobInfo info) {
+      auto& slot  = blobs()[key];
+      slot.first  = std::move(info);
+      slot.second = false;
+      if (auto* repo = repo_of(tab)) repo->notify();
+    });
+  return key;
+}
+
+GitBlobInfo git_blob(uint64_t tab, const std::string& key) {
+  (void)tab;
+  auto at = blobs().find(key);
+  return at == blobs().end() ? GitBlobInfo{} : at->second.first;
+}
+
+std::string git_request_read(uint64_t tab, const GitStringList& args) { return request_read(tab, args, false); }
+std::string git_request_read_live(uint64_t tab, const GitStringList& args) { return request_read(tab, args, true); }
+
+namespace {
+std::string request_read(uint64_t tab, const GitStringList& args, bool live) {
+  auto* repo = repo_of(tab);
+  if (!repo) return "";
+  std::string key = std::to_string(tab) + (live ? "\x1elive" : "");
   for (const auto& a : args) key += "\x1f" + a;
   auto& entry    = reads()[key];
-  auto  revision = repo->refs().revision;
+  auto  revision = read_revision(*repo, live);
   entry.args     = args;
+  entry.live     = live;
   if (entry.pending || (entry.info.loaded && entry.revision == revision)) return key;
   entry.pending  = true;
   auto context   = git()->context();
@@ -1554,14 +1824,15 @@ std::string git_request_read(uint64_t tab, const GitStringList& args) {
     });
   return key;
 }
+}  // namespace
 
 GitReadInfo git_read(uint64_t tab, const std::string& key) {
   auto at = reads().find(key);
   if (at == reads().end()) return {};
   // The references moved since: read again; meanwhile the old answer stands.
-  if (auto* repo = repo_of(tab); repo && at->second.revision != repo->refs().revision && !at->second.pending) {
+  if (auto* repo = repo_of(tab); repo && at->second.revision != read_revision(*repo, at->second.live) && !at->second.pending) {
     auto args = at->second.args;
-    git_request_read(tab, args);
+    request_read(tab, args, at->second.live);
   }
   return reads()[key].info;
 }
@@ -1853,6 +2124,205 @@ GitStringList git_search_paths(uint64_t tab, const std::string& oid) {
   auto at = searches().find(tab);
   if (at == searches().end() || !at->second.active) return {};
   return at->second.compiled.matched_paths(oid, at->second.results);
+}
+
+namespace {
+struct BlameEntry {
+  GitBlameInfo                        info;
+  std::map<std::string, int>          commit_index;
+  std::shared_ptr<fcgit::CancelToken> cancel;
+  uint64_t                            generation = 0;
+};
+std::map<std::string, BlameEntry>& blames() {
+  static std::map<std::string, BlameEntry> value;
+  return value;
+}
+
+// What a worker hands the main thread: the text, then batches of runs and the commits they name.
+struct BlameBatch {
+  bool                                     text = false, done = false, failed = false, binary = false;
+  std::string                              error;
+  std::vector<std::string>                 lines;
+  std::vector<fcgit::BlameGroup>           groups;
+  std::map<std::string, fcgit::BlameCommit> commits;
+};
+
+void apply_blame(uint64_t tab, const std::string& key, uint64_t generation, BlameBatch batch) {
+  auto at = blames().find(key);
+  if (at == blames().end() || at->second.generation != generation) return;
+  auto& e = at->second;
+  if (batch.text) {
+    e.info.lines  = std::move(batch.lines);
+    e.info.loaded = true;
+  }
+  e.info.binary |= batch.binary;
+  if (batch.failed) {
+    e.info.failed = true;
+    e.info.error  = batch.error;
+  }
+  for (const auto& [oid, c] : batch.commits) {
+    auto found = e.commit_index.find(oid);
+    if (found == e.commit_index.end()) {
+      found = e.commit_index.emplace(oid, int(e.info.commits.size())).first;
+      e.info.commits.push_back({});
+    }
+    auto& out       = e.info.commits[size_t(found->second)];
+    out.oid         = c.oid;
+    out.author      = c.author;
+    out.email       = c.author_email;
+    out.summary     = c.summary;
+    out.time        = c.author_time;
+    out.uncommitted = c.uncommitted;
+  }
+  for (const auto& g : batch.groups) {
+    GitBlameRun run;
+    run.start         = g.result_line;
+    run.count         = g.count;
+    run.source_line   = g.source_line;
+    run.commit        = e.commit_index.count(g.oid) ? e.commit_index[g.oid] : -1;
+    run.filename      = g.filename;
+    run.previous_oid  = g.previous_oid;
+    run.previous_path = g.previous_path;
+    e.info.runs.push_back(std::move(run));
+  }
+  if (!batch.groups.empty())
+    std::sort(e.info.runs.begin(), e.info.runs.end(), [](const GitBlameRun& a, const GitBlameRun& b) { return a.start < b.start; });
+  if (batch.done) e.info.done = true;
+  ++e.info.version;
+  if (auto* repo = repo_of(tab)) repo->notify();
+}
+}  // namespace
+
+std::string git_request_blame(uint64_t tab, const std::string& path, const std::string& rev, bool ignore_whitespace, bool follow_moves,
+                              bool skip_listed, bool reload) {
+  auto* repo = repo_of(tab);
+  if (!repo) return "";
+  auto key = std::to_string(tab) + "\x1f" + path + "\x1f" + rev + "\x1f" + (ignore_whitespace ? "w" : "") + (follow_moves ? "m" : "") +
+             (skip_listed ? "s" : "");
+  auto existing = blames().find(key);
+  if (existing != blames().end() && !reload) return key;
+  if (existing != blames().end() && existing->second.cancel) existing->second.cancel->cancel();
+  auto& e      = blames()[key];
+  auto  generation = e.generation + 1;
+  e            = BlameEntry{};
+  e.generation = generation;
+  e.info.path  = path;
+  e.info.rev   = rev;
+  e.cancel     = std::make_shared<fcgit::CancelToken>();
+  auto context = git()->context();
+  auto paths   = repo->paths();
+  auto id      = repo->id();
+  auto cancel  = e.cancel;
+  std::vector<std::string> args = {"blame", "--incremental"};
+  if (ignore_whitespace) args.push_back("-w");
+  if (follow_moves) {
+    args.push_back("-M");
+    args.push_back("-C");
+  }
+  if (!skip_listed) args.push_back("--ignore-revs-file=");
+  if (!rev.empty()) args.push_back(rev);
+  args.push_back("--");
+  args.push_back(path);
+  repo->background<int>(
+    [context, paths, id, cancel, args, path, rev, key, tab, generation] {
+      auto post = [&](BlameBatch batch) {
+        auto shared = std::make_shared<BlameBatch>(std::move(batch));
+        context->post([tab, key, generation, shared] { apply_blame(tab, key, generation, std::move(*shared)); });
+      };
+      // The text first, so that it shows at once.
+      BlameBatch text;
+      text.text = true;
+      std::string content;
+      if (rev.empty()) {
+        auto file = fcgit::read_file(paths.work + "/" + path);
+        if (!file) {
+          text.failed = true;
+          text.error  = "Can't read " + path;
+          post(std::move(text));
+          return 0;
+        }
+        content = std::move(*file);
+      } else {
+        fcgit::GitCommand show;
+        show.cwd  = paths.work.empty() ? paths.git_dir : paths.work;
+        show.args = {"cat-file", "blob", rev + ":" + path};
+        auto r    = fcgit::run_git(*context, show, id, "blame", false, cancel.get());
+        if (!r.ok()) {
+          text.failed = true;
+          text.error  = path + " isn't in " + rev.substr(0, 12);
+          post(std::move(text));
+          return 0;
+        }
+        content = std::move(r.out);
+      }
+      if (content.substr(0, 8000).find('\0') != std::string::npos) {
+        // Blame of a binary file is refused in words.
+        text.binary = true;
+        text.failed = true;
+        text.error  = path + " is a binary file; blame shows lines of text";
+        post(std::move(text));
+        return 0;
+      }
+      size_t start = 0;
+      while (start < content.size()) {
+        auto end = content.find('\n', start);
+        text.lines.push_back(content.substr(start, end == std::string::npos ? std::string::npos : end - start));
+        start = end == std::string::npos ? content.size() : end + 1;
+      }
+      post(std::move(text));
+      // Then the margin, most recent commits first, in batches.
+      fcgit::BlameParser parser;
+      std::set<std::string> sent;
+      auto last = std::chrono::steady_clock::now();
+      auto flush = [&](bool done) {
+        BlameBatch batch;
+        batch.groups = parser.take_groups();
+        for (const auto& g : batch.groups)
+          if (!sent.count(g.oid) || done) {
+            sent.insert(g.oid);
+            batch.commits[g.oid] = parser.commits().at(g.oid);
+          }
+        batch.done = done;
+        if (!batch.groups.empty() || done) post(std::move(batch));
+        last = std::chrono::steady_clock::now();
+      };
+      fcgit::GitCommand command;
+      command.cwd  = paths.work.empty() ? paths.git_dir : paths.work;
+      command.args = args;
+      auto r = fcgit::run_git(*context, command, id, "blame", false, cancel.get(), [&](std::string_view chunk, bool error) {
+        if (error) return;
+        parser.feed(chunk);
+        if (std::chrono::steady_clock::now() - last > std::chrono::milliseconds(120)) flush(false);
+      });
+      flush(true);
+      if (!r.ok() && !r.cancelled) {
+        BlameBatch failed;
+        failed.failed = true;
+        failed.error  = first_line(r.err);
+        post(std::move(failed));
+      }
+      return 0;
+    },
+    [](int) {});
+  return key;
+}
+
+GitBlameInfo git_blame(uint64_t tab, const std::string& key) {
+  (void)tab;
+  auto at = blames().find(key);
+  return at == blames().end() ? GitBlameInfo{} : at->second.info;
+}
+
+uint64_t git_blame_version(uint64_t tab, const std::string& key) {
+  (void)tab;
+  auto at = blames().find(key);
+  return at == blames().end() ? 0 : at->second.info.version;
+}
+
+void git_cancel_blame(uint64_t tab, const std::string& key) {
+  (void)tab;
+  auto at = blames().find(key);
+  if (at != blames().end() && at->second.cancel) at->second.cancel->cancel();
 }
 
 GitStringList git_remotes(uint64_t tab) {

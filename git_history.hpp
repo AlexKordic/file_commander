@@ -48,6 +48,7 @@ class GraphLayout {
 struct HistoryCommit {
   LogRecord record;
   GraphRow  graph;
+  bool      folded = false;  // A merge whose side branch is folded away (spec 5.3).
 };
 
 struct HistoryTable {

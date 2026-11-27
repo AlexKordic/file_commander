@@ -1,7 +1,7 @@
 {
   "id": "editor_ssh",
   "title": "Edit files on a server",
-  "order": 20,
+  "order": 21,
   "duration": 55,
   "chapter": "editor",
   "needs": {

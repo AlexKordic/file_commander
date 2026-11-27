@@ -1,0 +1,168 @@
+{
+  "id": "git_cli",
+  "title": "Git from a terminal",
+  "order": 46,
+  "duration": 40,
+  "chapter": "git",
+  "needs": {
+    "git": true,
+    "git_mergetool": true
+  },
+  "summary": "fc git shows a repository, a file's history, a blame or a search; fc git mergetool makes File Commander git's merge tool.",
+  "covers": {
+    "anchors": [
+      "git.merge"
+    ],
+    "commands": []
+  },
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}/projects",
+        "right": "{home}/projects",
+        "focus": "left"
+      },
+      "id": "git_cli.a-5c5d414b67-1",
+      "presentation": {
+        "id": "git_cli.introduction",
+        "title": "Git from a terminal",
+        "narration": "fc git shows a repository, a file's history, a blame or a search; fc git mergetool makes File Commander git's merge tool.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "chapter": "Git",
+      "id": "git_cli.a-e71c98b451-1"
+    },
+    {
+      "caption": "fc git log",
+      "sub": "In a terminal, fc git log guide/harbour.md shows that file's history here",
+      "id": "git_cli.a-f14a056ce7-1",
+      "presentation": {
+        "id": "git_cli.fc-git-log",
+        "title": "fc git log",
+        "narration": "fc git log. In a terminal, fc git log guide/harbour.md shows that file's history here.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "fc_git": {
+        "action": "log",
+        "path": "{home}/projects/field-guide/guide/harbour.md",
+        "cwd": "{home}/projects/field-guide"
+      },
+      "id": "git_cli.a-28e15e2c5f-1"
+    },
+    {
+      "wait": {
+        "git": {
+          "mode": true,
+          "repo": "field-guide",
+          "search_count": 2
+        }
+      },
+      "timeout": 20,
+      "id": "git_cli.a-5302c06b28-1"
+    },
+    {
+      "pause": 1500,
+      "id": "git_cli.a-c25a6c3880-1"
+    },
+    {
+      "caption": "fc git mergetool",
+      "sub": "With merge.tool set to fc, git mergetool opens each conflict in the merge editor and waits for Save",
+      "id": "git_cli.a-44e597e52f-1",
+      "presentation": {
+        "id": "git_cli.fc-git-mergetool",
+        "title": "fc git mergetool",
+        "narration": "fc git mergetool. With merge.tool set to fc, git mergetool opens each conflict in the merge editor and waits for Save.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "fc_git": {
+        "action": "mergetool",
+        "base": "{home}/projects/field-guide/.merge/base.md",
+        "ours": "{home}/projects/field-guide/.merge/local.md",
+        "theirs": "{home}/projects/field-guide/.merge/remote.md",
+        "merged": "{home}/projects/field-guide/.merge/merged.md",
+        "result": "{home}/projects/field-guide/.merge/result",
+        "cwd": "{home}/projects/field-guide"
+      },
+      "id": "git_cli.a-c45e785d47-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.merge"
+      },
+      "timeout": 20,
+      "id": "git_cli.a-67fb273278-1"
+    },
+    {
+      "wait": {
+        "anchor": "git.merge.take_theirs[1]"
+      },
+      "timeout": 10,
+      "id": "git_cli.a-f0d38da6d9-1"
+    },
+    {
+      "pause": 1200,
+      "id": "git_cli.a-538d34278b-1"
+    },
+    {
+      "click": "git.merge.take_theirs[1]",
+      "id": "git_cli.a-fb22cb5218-1"
+    },
+    {
+      "pause": 900,
+      "id": "git_cli.a-aec4a9cde4-1"
+    },
+    {
+      "click": "git.merge.save",
+      "id": "git_cli.a-f7e9404f09-1"
+    },
+    {
+      "wait": {
+        "file": {
+          "path": "{home}/projects/field-guide/.merge/merged.md",
+          "contains": "eight in summer"
+        }
+      },
+      "timeout": 10,
+      "id": "git_cli.a-eeae5c6f44-1"
+    },
+    {
+      "wait": {
+        "file": {
+          "path": "{home}/projects/field-guide/.merge/result",
+          "contains": "saved"
+        }
+      },
+      "timeout": 10,
+      "id": "git_cli.a-c93691b23d-1"
+    },
+    {
+      "caption": "Saved",
+      "sub": "git learns the file is merged; Settings › Git sets File Commander up as the merge tool",
+      "id": "git_cli.a-7c66f60e59-1",
+      "presentation": {
+        "id": "git_cli.saved",
+        "title": "Saved",
+        "narration": "Saved. git learns the file is merged; Settings › Git sets File Commander up as the merge tool.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 1500,
+      "id": "git_cli.a-c25a6c3880-2"
+    },
+    {
+      "uncaption": true,
+      "id": "git_cli.a-4df2c52c18-1"
+    }
+  ]
+}

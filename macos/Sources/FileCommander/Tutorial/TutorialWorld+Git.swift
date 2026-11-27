@@ -94,11 +94,34 @@ extension TutorialWorld {
       }
     }
     try run(["switch", "-q", "-c", "feature/fort", "HEAD~1"])
-    try "# Cliff path\n\nThe path climbs from the harbour to the old fort.\nTake water and a hat; there is no shade.\n"
+    // The title changes on this side only (it merges by itself); the line about water changes on both (a conflict).
+    try "# The cliff path\n\nThe path climbs from the harbour to the old fort.\nTake water and a hat; there is no shade.\n"
       .write(to: gitProject.appendingPathComponent("guide/cliffs.md"), atomically: true, encoding: .utf8)
     try run(["commit", "-q", "-am", "Mention a hat"])
     try run(["switch", "-q", "main"])
     try run(["merge", "feature/fort"], allowFailure: true)
+  }
+
+  /// A stand-in ssh for the SSH explainer: it drops the options and the host and runs the command here, as sshd would.
+  func addGitFakeSSH() throws -> String {
+    let tools = root.appendingPathComponent("tools")
+    try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
+    let script = tools.appendingPathComponent("ssh")
+    try "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in -o) shift 2;; -T) shift;; --) shift; break;; *) shift;; esac; done\nexec /bin/sh -c \"$*\"\n"
+      .write(to: script, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script.path)
+    return script.path
+  }
+
+  /// Three versions of a file for `fc git mergetool`, as git hands them to a merge tool.
+  func addGitMergeToolFiles() throws {
+    let folder = gitProject.appendingPathComponent(".merge")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (name, text) in [("base", "Opening hours\n\nThe fort opens at nine.\n"), ("local", "Opening hours\n\nThe fort opens at ten.\n"),
+                         ("remote", "Opening hours\n\nThe fort opens at nine, and at eight in summer.\n"),
+                         ("merged", "Opening hours\n\n<<<<<<< local\nThe fort opens at ten.\n=======\nThe fort opens at nine, and at eight in summer.\n>>>>>>> remote\n")] {
+      try text.write(to: folder.appendingPathComponent(name + ".md"), atomically: true, encoding: .utf8)
+    }
   }
 
   /// Two commits that are not pushed yet, for the history-editing explainer.
