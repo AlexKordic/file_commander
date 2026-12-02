@@ -283,6 +283,9 @@ struct GitRepositoryView: View {
       HSplitView {
         GitReferencesPanel()
           .frame(minWidth: 170, idealWidth: 230, maxWidth: 420)
+          .background(SplitWidthsKeeper(widths: app.preferences.git.columnWidths["three"] ?? []) { widths in
+            if app.preferences.git.columnWidths["three"] != widths { app.preferences.git.columnWidths["three"] = widths }
+          })
         VStack(spacing: 0) {
           GitSearchField()
           GitHistoryTable()
@@ -294,8 +297,8 @@ struct GitRepositoryView: View {
       }
       GitStatusStrip()
     }
-    .onAppear { git.restoreVisibility() }
-    .onChange(of: repo.id) { git.restoreVisibility() }
+    .onAppear { git.restoreVisibility(); git.restoreView() }
+    .onChange(of: repo.id) { git.restoreVisibility(); git.restoreView() }
   }
 
   static func summary(_ repo: GitRepo) -> String {

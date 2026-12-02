@@ -128,14 +128,18 @@ struct GitHistoryTable: NSViewRepresentable {
       guard let table, git.selection != lastSelection else { return }
       lastSelection = git.selection
       var indexes = IndexSet()
+      var missing = false
       switch git.selection {
       case .workingTree:
         if hasWorkingTree { indexes.insert(0) }
       case .commit(let oid):
-        if let index = index(of: oid) { indexes.insert(index + offset) }
+        if let index = index(of: oid) { indexes.insert(index + offset) } else { missing = true }
       case .commits(let list):
-        for oid in list { if let index = index(of: oid) { indexes.insert(index + offset) } }
+        for oid in list { if let index = index(of: oid) { indexes.insert(index + offset) } else { missing = true } }
       }
+      // A commit not loaded yet (a selection restored at launch, while the history still arrives): try again on the next update.
+      if missing { lastSelection = nil }
+      guard indexes != table.selectedRowIndexes || !missing else { return }
       applyingSelection = true
       table.selectRowIndexes(indexes, byExtendingSelection: false)
       applyingSelection = false

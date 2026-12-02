@@ -144,6 +144,13 @@ struct GitPreferences: Codable, Equatable {
   var trimOnMergeSave = false
   /// Widths of the References panel and the History list, per layout ("three", "two").
   var columnWidths: [String: [Double]] = [:]
+  /// View › Current Branch Only and First Parents Only, as last left.
+  var currentBranchOnly = false
+  var firstParentsOnly = false
+  /// The blame page's switches, as last left.
+  var blameIgnoreWhitespace = false
+  var blameFollowMoves = false
+  var blameSkipListed = true
 
   init() {}
 
@@ -188,5 +195,10 @@ struct GitPreferences: Codable, Equatable {
     timeFormat = value(.timeFormat, d.timeFormat)
     trimOnMergeSave = value(.trimOnMergeSave, d.trimOnMergeSave)
     columnWidths = value(.columnWidths, d.columnWidths)
+    currentBranchOnly = value(.currentBranchOnly, d.currentBranchOnly)
+    firstParentsOnly = value(.firstParentsOnly, d.firstParentsOnly)
+    blameIgnoreWhitespace = value(.blameIgnoreWhitespace, d.blameIgnoreWhitespace)
+    blameFollowMoves = value(.blameFollowMoves, d.blameFollowMoves)
+    blameSkipListed = value(.blameSkipListed, d.blameSkipListed)
   }
 }

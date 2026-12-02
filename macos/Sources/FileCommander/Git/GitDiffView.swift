@@ -23,6 +23,10 @@ final class GitDiffLinesView: NSView {
   weak var controller: GitController?
   private var actionRects: [(row: Int, action: Int, rect: NSRect)] = []
 
+  // Since macOS 14 a view isn't clipped to its frame unless it asks, and AppKit may hand draw(_:) more than the frame: a commit's page stacks diffs under its message, and an unclipped diff painted over them.
+  override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true }
+  required init?(coder: NSCoder) { super.init(coder: coder); clipsToBounds = true }
+
   /// The rows the stage and discard commands act on: the chosen lines, else the hunk under the cursor.
   func rows() -> [Int]? {
     guard let cursor = cursorLine, lines.indices.contains(cursor) else { return nil }
@@ -62,6 +66,8 @@ final class GitDiffLinesView: NSView {
   }
 
   override func draw(_ dirtyRect: NSRect) {
+    let dirtyRect = dirtyRect.intersection(bounds)
+    guard !dirtyRect.isEmpty else { return }
     let font = self.font
     let height = lineHeight
     let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
@@ -361,12 +367,18 @@ final class GitSideBySideView: NSView {
   var rows: [GitSideRow] = [] { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
   var onOpenInEditor: ((GitDiffLine) -> Void)?
 
+  // Clipped to its frame, as GitDiffLinesView is.
+  override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true }
+  required init?(coder: NSCoder) { super.init(coder: coder); clipsToBounds = true }
+
   override var isFlipped: Bool { true }
   var font: NSFont { theme?.nsFont("git.diff.text") ?? .monospacedSystemFont(ofSize: 12, weight: .regular) }
   var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) + 3 }
   override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(rows.count) * lineHeight) }
 
   override func draw(_ dirtyRect: NSRect) {
+    let dirtyRect = dirtyRect.intersection(bounds)
+    guard !dirtyRect.isEmpty else { return }
     let font = self.font
     let height = lineHeight
     (theme?.nsColor("editor.background") ?? .textBackgroundColor).setFill()

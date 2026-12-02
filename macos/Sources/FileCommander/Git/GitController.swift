@@ -52,7 +52,7 @@ final class GitController {
 
   var state: TabState {
     get { tabStates[activeTab] ?? TabState() }
-    set { tabStates[activeTab] = newValue }
+    set { tabStates[activeTab] = newValue; rememberView() }
   }
 
   /// What is selected in the History list.
@@ -119,9 +119,19 @@ final class GitController {
   var blameTarget: GitBlameTarget?
   var blameBack: [GitBlameTarget] = []
   var blameForward: [GitBlameTarget] = []
-  var blameIgnoreWhitespace = false
-  var blameFollowMoves = false
-  var blameSkipListed = true
+  // The blame page's switches are kept in Settings › Git, so they survive a restart.
+  var blameIgnoreWhitespace: Bool {
+    get { app?.preferences.git.blameIgnoreWhitespace ?? false }
+    set { app?.preferences.git.blameIgnoreWhitespace = newValue }
+  }
+  var blameFollowMoves: Bool {
+    get { app?.preferences.git.blameFollowMoves ?? false }
+    set { app?.preferences.git.blameFollowMoves = newValue }
+  }
+  var blameSkipListed: Bool {
+    get { app?.preferences.git.blameSkipListed ?? true }
+    set { app?.preferences.git.blameSkipListed = newValue }
+  }
 
   // MARK: The composer (spec 7.5, 7.6)
 
@@ -595,7 +605,11 @@ final class GitController {
     observe()
   }
 
-  func stop() {}
+  /// Quitting writes the views that were waiting to be saved.
+  func stop() {
+    for work in viewSaves.values { work.perform(); work.cancel() }
+    viewSaves = [:]
+  }
 
   /// Hands Settings › Git to the engine; it looks for git again.
   func configure() {
@@ -675,6 +689,7 @@ final class GitController {
       engine.gitRequestCommit(activeTab, oid: oid, againstParent: againstParent)
       return nil
     }
+    if commit.failed { dropRestoredSelection(failed: oid) }
     if commitCache.count > 500 { commitCache.removeAll() }
     commitCache[key] = commit
     return commit
@@ -774,6 +789,7 @@ final class GitController {
     // Another selection shows its page; pinned pages stay in their tabs.
     detailTab = .selection
     guard s.selection != selection else { return }
+    restoredSelection = nil
     if remember {
       s.back.append(s.selection)
       if s.back.count > 200 { s.back.removeFirst() }
@@ -843,9 +859,15 @@ final class GitController {
     if unfold { unfoldedMerges.insert(oid) } else { unfoldedMerges.remove(oid) }
   }
 
-  /// View › Current Branch Only, View › First Parents Only.
-  var currentBranchOnly = false { didSet { applyHistoryOptions() } }
-  var firstParentsOnly = false { didSet { applyHistoryOptions() } }
+  /// View › Current Branch Only, View › First Parents Only; kept in Settings › Git, so they survive a restart.
+  var currentBranchOnly: Bool {
+    get { app?.preferences.git.currentBranchOnly ?? false }
+    set { app?.preferences.git.currentBranchOnly = newValue; applyHistoryOptions() }
+  }
+  var firstParentsOnly: Bool {
+    get { app?.preferences.git.firstParentsOnly ?? false }
+    set { app?.preferences.git.firstParentsOnly = newValue; applyHistoryOptions() }
+  }
 
   /// Hides a reference (or shows it again) in the graph (spec 9.2).
   func setHidden(_ ref: GitRef, _ hidden: Bool) {
@@ -893,6 +915,54 @@ final class GitController {
       return
     }
     applyHistoryOptions(hidden: hidden)
+  }
+
+  /// The tab's view (selection, folds) is kept per repository too, in git/<id>/view.json beside the visibility.
+  private func viewURL(_ path: String) -> URL { visibilityURL(path).deletingLastPathComponent().appendingPathComponent("view.json") }
+  @ObservationIgnored private var viewRestored: Set<UInt64> = []
+  @ObservationIgnored private var viewSaves: [URL: DispatchWorkItem] = [:]
+  /// The selection the last restore put back, until it is shown or replaced: a commit that is gone gives way to the working tree.
+  @ObservationIgnored private var restoredSelection: Selection?
+
+  /// Saves the active tab's view shortly after it changes. Nothing is saved before the saved view was put back, so a launch can't overwrite it.
+  private func rememberView() {
+    guard repo.present, activeTab != 0, viewRestored.contains(activeTab) else { return }
+    let saved = GitSavedView(state), url = viewURL(repo.path)
+    viewSaves[url]?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      self?.viewSaves[url] = nil
+      try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      let encoder = JSONEncoder()
+      encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+      if let data = try? encoder.encode(saved) { try? data.write(to: url, options: .atomic) }
+    }
+    viewSaves[url] = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+  }
+
+  /// Puts a repository tab's saved view back the first time the tab is shown.
+  func restoreView() {
+    guard repo.present, activeTab != 0, !viewRestored.contains(activeTab) else { return }
+    viewRestored.insert(activeTab)
+    guard let data = try? Data(contentsOf: viewURL(repo.path)),
+          let saved = try? JSONDecoder().decode(GitSavedView.self, from: data) else { return }
+    var s = state
+    let before = s.selection
+    saved.apply(to: &s)
+    if s.selection != before { restoredSelection = s.selection }
+    state = s
+  }
+
+  /// A restored commit that can't be read any more (rebased away, garbage collected) gives way to the working tree.
+  private func dropRestoredSelection(failed oid: String) {
+    guard let restored = restoredSelection, GitSavedView.oids(restored).contains(oid) else { return }
+    restoredSelection = nil
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.selection == restored else { return }
+      var s = self.state
+      s.selection = .workingTree
+      self.state = s
+    }
   }
 
   var activeTabInfo: GitTab? { tabs.first { $0.id == activeTab } }
