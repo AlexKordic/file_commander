@@ -18,14 +18,14 @@
       "default_path": "../luajit"
     },
     "fresh": {
-      "revision": "000cfa4ce0451cde85c0d527ececb6f290f683b4",
+      "revision": "03563736b55a8d9b4f7a8a8ebc0da174c3d53b39",
       "source": "https://github.com/sinelaw/fresh.git",
       "default_path": "../editor-fresh",
       "base_revision": "b10f9084f5eae571e9b8dac1a0f3694384bcb53d",
       "branch": "fc_main",
       "fork": "https://github.com/AlexKordic/fresh.git",
       "bundle": "dependencies/fresh-fc.bundle",
-      "bundle_sha256": "c9a81105d7a45e41de189aa1e0bb0d16369357a3d76f53b8b41c9f1d2a354728"
+      "bundle_sha256": "ba83c413a3f68fd42d3840a429e3d6dd55748226d0cd8f12315378fa8951f416"
     }
   },
   "sevenzip": {

@@ -128,6 +128,117 @@
       "id": "editor_compose.a-25479f3d46-1"
     },
     {
+      "caption": "Follow a link",
+      "sub": "⌘-click a link: a web page opens in your browser, a Markdown file in the editor",
+      "id": "editor_compose.a-a2462396bc-1",
+      "presentation": {
+        "id": "editor_compose.follow-a-link",
+        "title": "Follow a link",
+        "narration": "Follow a link. Command -click a link: a web page opens in your browser, a Markdown file in the editor.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "editor.link[text=the project page]",
+      "id": "editor_compose.a-68cb9f109c-1"
+    },
+    {
+      "wait": {
+        "hud": "example.com/field-notes"
+      },
+      "timeout": 10,
+      "id": "editor_compose.a-108987509f-1"
+    },
+    {
+      "pause": 900,
+      "id": "editor_compose.a-aec4a9cde4-1"
+    },
+    {
+      "click": "editor.link[text=my ideas]",
+      "id": "editor_compose.a-90eed814b0-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "contains": "Print the harbour photos"
+        }
+      },
+      "timeout": 15,
+      "id": "editor_compose.a-42515baccc-1"
+    },
+    {
+      "pause": 1200,
+      "id": "editor_compose.a-538d34278b-1"
+    },
+    {
+      "editor_keys": [
+        "Cmd+Shift+P"
+      ],
+      "id": "editor_compose.a-84c0190e85-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "shows": "palette"
+        }
+      },
+      "timeout": 10,
+      "id": "editor_compose.a-5300d3329a-1"
+    },
+    {
+      "editor_type": "close tab",
+      "id": "editor_compose.a-c9a504a0e4-1"
+    },
+    {
+      "pause": 500,
+      "id": "editor_compose.a-2df379c034-1"
+    },
+    {
+      "editor_keys": [
+        "Enter"
+      ],
+      "id": "editor_compose.a-b748c133a3-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "contains": "room to breathe"
+        }
+      },
+      "timeout": 15,
+      "id": "editor_compose.a-d3d894cb1a-1"
+    },
+    {
+      "wait": {
+        "editor": {
+          "compose": true
+        }
+      },
+      "timeout": 15,
+      "id": "editor_compose.a-acd66d16ea-1"
+    },
+    {
+      "caption": "Or a heading on this page",
+      "sub": "A link to #the-next-small-steps moves the caret to that heading",
+      "id": "editor_compose.a-67503b3caa-1",
+      "presentation": {
+        "id": "editor_compose.or-a-heading-on-this-page",
+        "title": "Or a heading on this page",
+        "narration": "Or a heading on this page. A link to #the-next-small-steps moves the caret to that heading.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "click": "editor.link[text=the next small steps]",
+      "id": "editor_compose.a-4f3fce5772-1"
+    },
+    {
+      "pause": 1500,
+      "id": "editor_compose.a-c25a6c3880-1"
+    },
+    {
       "caption": "Images and tables",
       "sub": "Images and measured table cells are part of the document flow",
       "id": "editor_compose.a-0f40871152-1",
@@ -165,7 +276,7 @@
       "editor_keys": [
         "Cmd+Shift+P"
       ],
-      "id": "editor_compose.a-84c0190e85-1"
+      "id": "editor_compose.a-84c0190e85-2"
     },
     {
       "wait": {
@@ -174,7 +285,7 @@
         }
       },
       "timeout": 10,
-      "id": "editor_compose.a-5300d3329a-1"
+      "id": "editor_compose.a-5300d3329a-2"
     },
     {
       "editor_type": "toggle compose",
@@ -182,13 +293,13 @@
     },
     {
       "pause": 500,
-      "id": "editor_compose.a-2df379c034-1"
+      "id": "editor_compose.a-2df379c034-2"
     },
     {
       "editor_keys": [
         "Enter"
       ],
-      "id": "editor_compose.a-b748c133a3-1"
+      "id": "editor_compose.a-b748c133a3-2"
     },
     {
       "wait": {
@@ -210,7 +321,7 @@
     },
     {
       "pause": 1500,
-      "id": "editor_compose.a-c25a6c3880-1"
+      "id": "editor_compose.a-c25a6c3880-2"
     },
     {
       "caption": "Back to the files",

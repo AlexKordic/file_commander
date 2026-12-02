@@ -39,6 +39,7 @@ final class TutorialCoordinator: ExplainerHost {
   var quitWhenDone = false
   private(set) var lastFailure: String?
   private let editorAnchors = EditorAnchors()
+  private let editorLinks = EditorLinkAnchors()
   /// Scroll benchmarks: gestures played into the editor or a plain text view.
   private let scrollInjector = ScrollInjector()
   private let textBench = TextViewBench()
@@ -62,6 +63,8 @@ final class TutorialCoordinator: ExplainerHost {
     }
     editorAnchors.app = app
     AnchorRegistry.shared.register(resolver: editorAnchors, prefix: "editor.text")
+    editorLinks.app = app
+    AnchorRegistry.shared.register(resolver: editorLinks, prefix: "editor.link")
     // Keys only reach an active app, so an explainer waits while you are in another one.
     NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
       MainActor.assumeIsolated {
@@ -1141,6 +1144,30 @@ final class EditorAnchors: AnchorResolver {
   }
 
   func perform(anchor id: String) -> Bool { false }
+}
+
+/// Links in the editor's composed Markdown: "editor.link[text=<its label>]". A click on one is a ⌘-click.
+@MainActor
+final class EditorLinkAnchors: AnchorResolver {
+  weak var app: AppController?
+
+  private func link(_ id: String) -> (rect: CGRect, open: () -> Void)? {
+    guard let open = id.range(of: "[text="), id.hasSuffix("]"), let grid = app?.editor.native.grid else { return nil }
+    let text = String(id[open.upperBound..<id.index(before: id.endIndex)])
+    // Compose shows a link as "label — destination"; the label alone names it.
+    return grid.visibleComposeLinks().first { $0.text == text || $0.text.hasPrefix(text + " — ") }.map { ($0.rect, $0.open) }
+  }
+
+  func screenRect(for id: String) -> CGRect? {
+    guard let rect = link(id)?.rect, let grid = app?.editor.native.grid, let window = grid.window else { return nil }
+    return window.convertToScreen(grid.convert(rect, to: nil))
+  }
+
+  func perform(anchor id: String) -> Bool {
+    guard let open = link(id)?.open else { return false }
+    open()
+    return true
+  }
 }
 
 /// US keyboard key codes, so synthetic events look like real ones.

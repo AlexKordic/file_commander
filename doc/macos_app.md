@@ -210,6 +210,7 @@ it with Mac controls:
 - **Server files**: a file in an [SSH tab](ssh.md) opens in the editor too.
   Fresh works on the server (saving, searching, language servers), and the
   status bar names it.
+- **Links**: `⌘`-click a link in a composed Markdown page to follow it: web pages open in your browser, Markdown and other text files in the editor, other files in their apps. See [Markdown Compose](editor.md#markdown-compose).
 
 Window › Restart Editor Backend restarts Fresh after an upgrade. **Show the
 editor as a terminal** (Settings › Editor) runs Fresh's terminal interface in a

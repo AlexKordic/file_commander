@@ -55,6 +55,8 @@ syntax is revealed where needed for editing. Images resolve on the document's
 filesystem, including an SSH host, and unavailable images show a placeholder.
 The saved file remains Markdown.
 
+In the macOS app, `⌘`-click a link in a composed page to follow it; a plain click still places the caret. Holding `⌘` over a link underlines it and shows the pointing hand, and its tooltip says where it goes. A web (`http`, `https`) or mail (`mailto:`) link opens in your default browser or mail app. A link to a file is found beside the document, on the same Mac or SSH host: a text file opens in the editor in the same pane, at the heading a `#fragment` names (as GitHub names headings) or at the line of `#L12`; another file, such as a PDF or a picture, opens in its app as [Enter does](macos_app.md#opening-files-in-their-apps); a folder opens in the focused panel. On an SSH host only text files open; for a folder or another file the editor says where it is. A link that is only `#heading` moves to that heading in the same document. Other kinds of link, such as `file:` or links that would start an app, are refused. Links in the Markdown source can't be followed yet.
+
 The app bundles the matching Fresh backend. For compatibility troubleshooting,
 `FC_NATIVE_RICH_COMPOSE=0` selects grid Compose, and
 `FC_NATIVE_MEASURED_TABLES=0` keeps tables as editable source in rich Compose.

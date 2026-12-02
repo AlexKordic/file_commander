@@ -241,7 +241,12 @@ extension AppController {
 
   /// Enter on files: an "OpenDefault" request from the engine.
   func openInApps(_ request: DialogRequest) {
-    let plan = OpenRules.live(preferences.open).plan(request.selected.map { URL(fileURLWithPath: $0) }, side: request.side)
+    openInApps(request.selected.map { URL(fileURLWithPath: $0) }, side: request.side)
+  }
+
+  /// Opens local files as Enter does: the apps Settings › Apps allows, the question for the rest.
+  func openInApps(_ files: [URL], side: Int) {
+    let plan = OpenRules.live(preferences.open).plan(files, side: side)
     // Types the survey doesn't list stay in Settings › Apps once Enter has met them.
     let listed = Set(DefaultAppsSurvey.allTypes(preferences.open))
     for ext in Set((plan.groups + plan.asks).flatMap { $0.files.map { $0.pathExtension.lowercased() } })

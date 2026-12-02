@@ -152,6 +152,7 @@ final class NativeEditor: NSObject, CellGridDelegate {
   private var pendingComposeProjection: WireComposePane?
   private var pendingComposeBefore: (revision: UInt64, cursors: [WireComposeSelection])?
   private var viewportRefreshQueued = false
+  private var nextLinkID: UInt64 = 0
   private var lastComposeCancellation: String?
   private(set) var uninsertedText: [String] = [] { didSet { onUninsertedTextChanged?(!uninsertedText.isEmpty) } }
   var onUninsertedTextChanged: ((Bool) -> Void)?
@@ -465,6 +466,7 @@ final class NativeEditor: NSObject, CellGridDelegate {
       reply: message.frame.hasViewportReply ? message.frame.viewportReply : nil)
     if message.isHello, pendingShow { show() }
     composeImages.receive(message.frame.composeAssets)
+    if message.frame.hasLinkReply { app?.followLink(message.frame.linkReply) }
     if benchFrameDelay > 0 { Thread.sleep(forTimeInterval: benchFrameDelay) }
     // Fresh sends only a couple of frames ahead of what was applied, so a slow
     // moment here gets the newest scene next rather than every one in between.
@@ -899,6 +901,21 @@ final class NativeEditor: NSObject, CellGridDelegate {
       let position = min(length, UInt64(fraction * CGFloat(length)))
       composeViewports.seek(scope: pane.scope, from: pane.viewport, position: position, length: length)
     }
+  }
+
+  /// A ⌘-click on a composed link. The link goes by its source range only; Fresh reads the destination from its own parse of this revision.
+  func grid(_ grid: CellGridView, openLink link: ComposeLink, in pane: ComposePresentation) {
+    guard store.composeLinkOpen, let socket else {
+      app?.flash("This editor can't follow links; restart the editor backend")
+      return
+    }
+    nextLinkID &+= 1
+    socket.send(.composeOpenLink(WireComposeOpenLink.with {
+      $0.id = nextLinkID
+      $0.scope = pane.scope
+      $0.start = UInt64(link.source.lowerBound)
+      $0.end = UInt64(link.source.upperBound)
+    }))
   }
 
   func grid(_ grid: CellGridView, revealCaretIn pane: ComposePresentation) {

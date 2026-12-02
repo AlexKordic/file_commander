@@ -183,6 +183,8 @@ public struct SceneMessage: @unchecked Sendable {
   public let composeSemanticIndex: Bool
   public let composeDocumentText: Bool
   public let composeDocumentUpdates: Bool
+  /// Fresh follows command-clicked links (type 33).
+  public let composeLinkOpen: Bool
   public let sequence: Int
   /// What changed (everything, for a hello).
   public let frame: WireFrame
@@ -216,6 +218,7 @@ public struct SceneMessage: @unchecked Sendable {
       composeSemanticIndex = hello.composeSemanticIndex
       composeDocumentText = hello.composeDocumentText
       composeDocumentUpdates = hello.composeDocumentUpdates
+      composeLinkOpen = hello.composeLinkOpen
       frame = hello.scene
     case .frame:
       guard let decoded = try? WireFrame(serializedBytes: Array(payload)) else { return nil }
@@ -227,6 +230,7 @@ public struct SceneMessage: @unchecked Sendable {
       composeSemanticIndex = false
       composeDocumentText = false
       composeDocumentUpdates = false
+      composeLinkOpen = false
       frame = decoded
     default:
       return nil
@@ -304,6 +308,7 @@ public final class SceneStore {
   @ObservationIgnored public private(set) var composeSemanticIndex = false
   @ObservationIgnored public private(set) var composeDocumentText = false
   @ObservationIgnored public private(set) var composeDocumentUpdates = false
+  @ObservationIgnored public private(set) var composeLinkOpen = false
   @ObservationIgnored public private(set) var palette: WirePaletteView?
   @ObservationIgnored public private(set) var trustDialog: WireTrustDialogView?
   @ObservationIgnored public private(set) var contextMenu: WireContextMenuView?
@@ -325,6 +330,7 @@ public final class SceneStore {
       composeSemanticIndex = message.composeSemanticIndex
       composeDocumentText = message.composeDocumentText
       composeDocumentUpdates = message.composeDocumentUpdates
+      composeLinkOpen = message.composeLinkOpen
     }
     let previousWindow = windowID
     var change = SceneChange()

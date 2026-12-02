@@ -1228,7 +1228,7 @@ final class ComposeBackendTests: XCTestCase {
     let shown = try XCTUnwrap(grid.focusedCompose)
     let label = (shown.layout.text.projection.text as NSString).range(of: "café")
     let rect = try XCTUnwrap(ComposeAccessibilityText(pane: shown).bounds(for: label))
-    XCTAssertEqual(grid.composeLinkDescription(at: CGPoint(x: rect.midX, y: rect.midY)), "docs/a(b).md")
+    XCTAssertEqual(grid.composeLinkDescription(at: CGPoint(x: rect.midX, y: rect.midY)), "docs/a(b).md\n" + LinkHint.text(for: "docs/a(b).md"))
     let range = (original as NSString).range(of: "docs/a\\(b\\).md")
     editor.grid(grid, replace: "docs/second.md", range: range, in: shown)
     try await eventually(editor, "updated destination after editing its raw source") {

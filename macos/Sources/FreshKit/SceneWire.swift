@@ -33,6 +33,7 @@ public enum SceneWire {
     case popupPointer = 30
     case composeIndexRequest = 31
     case composeDocumentRequest = 32
+    case composeOpenLink = 33
   }
 
   /// The protocol version the app speaks; Fresh refuses another.
@@ -128,6 +129,8 @@ public enum SceneInput: Sendable {
   case composeViewport(WireComposeViewportRequest)
   case composeIndex(WireComposeIndexRequest)
   case composeDocument(WireComposeDocumentRequest)
+  /// A command-clicked link, named by its source range; Fresh follows its own parse of it.
+  case composeOpenLink(WireComposeOpenLink)
 
   public var kind: SceneWire.Kind {
     switch self {
@@ -148,6 +151,7 @@ public enum SceneInput: Sendable {
     case .composeViewport: return .composeViewport
     case .composeIndex: return .composeIndexRequest
     case .composeDocument: return .composeDocumentRequest
+    case .composeOpenLink: return .composeOpenLink
     }
   }
 
@@ -192,6 +196,7 @@ public enum SceneInput: Sendable {
     case .composeViewport(let request): message = request
     case .composeIndex(let request): message = request
     case .composeDocument(let request): message = request
+    case .composeOpenLink(let request): message = request
     }
     // A message built from these types always serializes.
     return (try? message.serializedBytes()) ?? []
@@ -218,6 +223,7 @@ public enum SceneInput: Sendable {
     case .composeViewport: return ("composeViewport", nil)
     case .composeIndex: return ("composeIndex", nil)
     case .composeDocument: return ("composeDocument", nil)
+    case .composeOpenLink: return ("composeOpenLink", nil)
     }
   }
 

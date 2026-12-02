@@ -24,7 +24,7 @@ recovery. FC never closes a tab or writes a file on the editor's behalf.
 
 ## Pinned revision
 
-FC builds Fresh from revision `000cfa4ce0451cde85c0d527ececb6f290f683b4` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
+FC builds Fresh from revision `03563736b55a8d9b4f7a8a8ebc0da174c3d53b39` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 A backend at this revision reports IPC protocol 4, FC integration level 1, the
 `fc_restart` and `fc_locations` capabilities, and, for an FC session, its scene
@@ -776,6 +776,7 @@ fixed-width formatting do not constrain native layout.
   digest; an `unchanged` reply contains no image payload. Partial chunks cannot
   carry those final validators. An unchanged reply must name the requested
   digest and cannot follow partial data.
+- Type 33, `ComposeOpenLink`, is a `⌘`-click on a composed link, offered when `ServerHello.compose_link_open` (field 9) is set. Like an image request it names the link by its source range in the scope's revision, never by a destination; Fresh reads the destination from its own parse (`webui/compose_link_open.rs`). It resolves a path against the document's folder on the document's local or SSH filesystem and opens a text file in the clicked pane, at a `#heading` (GitHub ids) or `#L12`; a fragment alone moves within the document. The next frame's `link_reply` (`ComposeLinkReply`, field 27) says what is left for the app: an `http`, `https` or `mailto` address (kind 1), a folder (2), a binary file (3, decided by Fresh's own sniffing of the first 8 KiB), or a notice (4) for other schemes, missing files and stale clicks; `host` names the SSH host. The app checks the scheme again before opening anything.
 
 Image annotations distinguish `rendered` attachments from `source_preview`.
 Entering image-source editing reveals the entire original markup, including

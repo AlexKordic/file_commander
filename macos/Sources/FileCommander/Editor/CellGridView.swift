@@ -20,6 +20,8 @@ protocol CellGridDelegate: AnyObject {
   func grid(_ grid: CellGridView, revealCaretIn pane: ComposePresentation)
   func grid(_ grid: CellGridView, replace text: String, range: NSRange, in pane: ComposePresentation)
   func grid(_ grid: CellGridView, select ranges: [Range<Int>], in pane: ComposePresentation)
+  /// A ⌘-click on a composed link: Fresh follows its own parse of it.
+  func grid(_ grid: CellGridView, openLink link: ComposeLink, in pane: ComposePresentation)
   func grid(_ grid: CellGridView, replaceSource range: Range<Int>, with text: String, in pane: ComposePresentation)
   func grid(_ grid: CellGridView, pendingTextFor pane: WirePane) -> ComposePendingPreview?
   func grid(_ grid: CellGridView, pendingCursorIDsAfter token: UUID, in pane: any ComposeInputBasis) -> Set<UInt64>?
@@ -36,6 +38,7 @@ protocol CellGridDelegate: AnyObject {
 extension CellGridDelegate {
   func grid(_ grid: CellGridView, seek fraction: CGFloat, in pane: ComposePresentation) {}
   func grid(_ grid: CellGridView, pendingCursorIDsAfter token: UUID, in pane: any ComposeInputBasis) -> Set<UInt64>? { nil }
+  func grid(_ grid: CellGridView, openLink link: ComposeLink, in pane: ComposePresentation) {}
   func gridAccessibility(_ grid: CellGridView, activate: Bool) -> ComposeCompleteAccessibility? { nil }
   func grid(_ grid: CellGridView, documentActionsAvailable model: ComposeDocumentPresentation) -> Bool { false }
   func grid(_ grid: CellGridView, selectDocument ranges: [NSRange], in model: ComposeDocumentPresentation) -> Bool { false }
@@ -342,14 +345,68 @@ final class CellGridView: NSView, @preconcurrency NSTextInputClient {
     imageTips.first { $0.rect.contains(point) }?.text
   }
 
-  func composeLinkDescription(at point: NSPoint) -> String? {
-    guard delegate?.connected == true, popup(at: point) == nil else { return nil }
-    guard let pane = composePanes.values.first(where: { $0.bounds.contains(point) }) else { return nil }
+  /// The composed link drawn under a point: on its text, not beside it at a line's end.
+  func composeLink(at point: NSPoint) -> (pane: ComposePresentation, link: ComposeLink)? {
+    guard delegate?.connected == true, popup(at: point) == nil,
+          let pane = composePanes.values.first(where: { $0.bounds.contains(point) }) else { return nil }
     let local = CGPoint(x: point.x - pane.origin.x, y: point.y - pane.origin.y)
     let character = ComposeAccessibilityText(pane: pane).character(at: local)
     guard character.location != NSNotFound, character.length > 0,
-          let link = pane.layout.link(atUTF16: character.location) else { return nil }
-    return link.tooltip
+          let link = pane.layout.link(atUTF16: character.location),
+          pane.layout.text.selectionRects(forUTF16: link.range).contains(where: { $0.contains(local) }) else { return nil }
+    return (pane, link)
+  }
+
+  func composeLinkDescription(at point: NSPoint) -> String? {
+    guard let (_, link) = composeLink(at: point) else { return nil }
+    return link.tooltip + "\n" + LinkHint.text(for: link.target)
+  }
+
+  /// Visible composed links, for explainer anchors: the text each shows, its frame here, and what a ⌘-click on it does.
+  func visibleComposeLinks() -> [(text: String, rect: CGRect, open: () -> Void)] {
+    composePanes.values.flatMap { pane in
+      pane.layout.links.compactMap { link -> (text: String, rect: CGRect, open: () -> Void)? in
+        let rects = pane.layout.text.selectionRects(forUTF16: link.range)
+          .map { $0.offsetBy(dx: pane.origin.x, dy: pane.origin.y).intersection(pane.bounds) }.filter { !$0.isEmpty && !$0.isNull }
+        let shown = pane.layout.text.projection.text as NSString
+        guard let first = rects.first, NSMaxRange(link.range) <= shown.length else { return nil }
+        let text = shown.substring(with: link.range)
+        return (text, first, { [weak self] in
+          guard let self, let current = self.composePanes[pane.identity.leaf] else { return }
+          self.delegate?.grid(self, openLink: link, in: current)
+        })
+      }
+    }
+  }
+
+  // MARK: ⌘ over a link
+
+  /// The link under the pointer while ⌘ is held: underlined, with the pointing hand.
+  private struct LinkHover: Equatable { var leaf: UInt64; var range: NSRange }
+  private var linkHover: LinkHover? { didSet { if linkHover != oldValue { needsDisplay = true } } }
+
+  private func updateLinkHover(at point: NSPoint?, flags: NSEvent.ModifierFlags) {
+    var found: LinkHover?
+    if let point, flags.contains(.command), let (pane, link) = composeLink(at: point) { found = LinkHover(leaf: pane.identity.leaf, range: link.range) }
+    let had = linkHover != nil
+    linkHover = found
+    if found != nil { NSCursor.pointingHand.set() } else if had { NSCursor.arrow.set() }
+  }
+
+  override func flagsChanged(with event: NSEvent) {
+    super.flagsChanged(with: event)
+    let point = window.map { convert($0.mouseLocationOutsideOfEventStream, from: nil) }
+    updateLinkHover(at: point.flatMap { bounds.contains($0) ? $0 : nil }, flags: event.modifierFlags)
+  }
+
+  private func drawLinkHover(_ context: CGContext) {
+    guard let hover = linkHover, let pane = composePanes[hover.leaf] else { return }
+    context.setFillColor(composePalette?.link ?? defaultForeground.cgColor)
+    for rect in pane.layout.text.selectionRects(forUTF16: hover.range) {
+      let line = rect.offsetBy(dx: pane.origin.x, dy: pane.origin.y).intersection(pane.bounds)
+      guard !line.isEmpty, !line.isNull else { continue }
+      context.fill(CGRect(x: line.minX, y: line.maxY - 2, width: line.width, height: 1))
+    }
   }
 
   @objc func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint,
@@ -646,6 +703,7 @@ final class CellGridView: NSView, @preconcurrency NSTextInputClient {
       pane.draw(in: context, dirty: dirtyRect, foreground: defaultForeground, background: defaultBackground,
                 selection: store.theme.selection.map(NSColor.init(scene:)) ?? .selectedTextBackgroundColor, palette: composePalette)
     }
+    drawLinkHover(context)
     drawCaret(context)
   }
 
@@ -1548,6 +1606,11 @@ final class CellGridView: NSView, @preconcurrency NSTextInputClient {
       if selectComposition(at: point, extend: event.modifierFlags.contains(.shift)) { return }
       finishComposition()
     }
+    // ⌘-click on a link follows it; elsewhere ⌘ changes nothing.
+    if event.modifierFlags.contains(.command), let (pane, link) = composeLink(at: point) {
+      delegate?.grid(self, openLink: link, in: pane)
+      return
+    }
     if let pane = captured ?? compose(at: point) {
       composeDrag = pane.identity.leaf
       delegate?.grid(self, point: point, in: pane, extend: event.modifierFlags.contains(.shift), count: event.clickCount)
@@ -1598,6 +1661,7 @@ final class CellGridView: NSView, @preconcurrency NSTextInputClient {
   }
 
   override func mouseMoved(with event: NSEvent) {
+    updateLinkHover(at: point(of: event), flags: event.modifierFlags)
     if sendPopupMouse(.moved, point: point(of: event), flags: event.modifierFlags) { return }
     if compose(at: point(of: event)) != nil { return }
     let cell = cell(at: convert(event.locationInWindow, from: nil))

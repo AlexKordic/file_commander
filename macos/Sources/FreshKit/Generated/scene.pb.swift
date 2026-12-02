@@ -178,6 +178,32 @@ public nonisolated struct WireComposeViewportReply: Sendable {
   public init() {}
 }
 
+/// What became of a command-clicked link that Fresh didn't finish itself.
+/// kind: 0 done in the editor, 1 an address for the client (url), 2 a folder
+/// (path), 3 a file the editor doesn't show (path), 4 a notice (message).
+/// host names the SSH host of path; empty is this machine.
+public nonisolated struct WireComposeLinkReply: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var id: UInt64 = 0
+
+  public var kind: UInt32 = 0
+
+  public var url: String = String()
+
+  public var path: String = String()
+
+  public var message: String = String()
+
+  public var host: String = String()
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
 /// A bounded binary image payload, multiplexed with normal input/scene frames.
 public nonisolated struct WireComposeAssetChunk: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -3704,6 +3730,15 @@ public nonisolated struct WireFrame: @unchecked Sendable {
   /// Clears the value of `viewportReply`. Subsequent reads from it will return its default value.
   public mutating func clearViewportReply() {_uniqueStorage()._viewportReply = nil}
 
+  public var linkReply: WireComposeLinkReply {
+    get {_storage._linkReply ?? WireComposeLinkReply()}
+    set {_uniqueStorage()._linkReply = newValue}
+  }
+  /// Returns true if `linkReply` has been explicitly set.
+  public var hasLinkReply: Bool {_storage._linkReply != nil}
+  /// Clears the value of `linkReply`. Subsequent reads from it will return its default value.
+  public mutating func clearLinkReply() {_uniqueStorage()._linkReply = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -3745,6 +3780,9 @@ public nonisolated struct WireServerHello: Sendable {
 
   /// Retained baseline and binary updates on the complete document stream.
   public var composeDocumentUpdates: Bool = false
+
+  /// Follows a command-clicked link of a Compose pane (type 33).
+  public var composeLinkOpen: Bool = false
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4727,6 +4765,35 @@ public nonisolated struct WireApplied: Sendable {
   public init() {}
 }
 
+/// Type 33: follow the link this source range is (a command-click). Fresh reads
+/// the destination from its own parse of the scope's revision; no client path.
+public nonisolated struct WireComposeOpenLink: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var id: UInt64 = 0
+
+  public var scope: WireComposeScope {
+    get {_scope ?? WireComposeScope()}
+    set {_scope = newValue}
+  }
+  /// Returns true if `scope` has been explicitly set.
+  public var hasScope: Bool {self._scope != nil}
+  /// Clears the value of `scope`. Subsequent reads from it will return its default value.
+  public mutating func clearScope() {self._scope = nil}
+
+  public var start: UInt64 = 0
+
+  public var end: UInt64 = 0
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _scope: WireComposeScope? = nil
+}
+
 // MARK: - Code below here is support for the SwiftProtobuf runtime.
 
 fileprivate nonisolated let _protobuf_package = "fresh.scene.v1"
@@ -4833,6 +4900,61 @@ nonisolated extension WireComposeViewportReply: SwiftProtobuf.Message, SwiftProt
   public static func ==(lhs: WireComposeViewportReply, rhs: WireComposeViewportReply) -> Bool {
     if lhs.id != rhs.id {return false}
     if lhs.accepted != rhs.accepted {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension WireComposeLinkReply: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ComposeLinkReply"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}kind\0\u{1}url\0\u{1}path\0\u{1}message\0\u{1}host\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularUInt32Field(value: &self.kind) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.url) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.path) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.message) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.host) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if self.id != 0 {
+      try visitor.visitSingularUInt64Field(value: self.id, fieldNumber: 1)
+    }
+    if self.kind != 0 {
+      try visitor.visitSingularUInt32Field(value: self.kind, fieldNumber: 2)
+    }
+    if !self.url.isEmpty {
+      try visitor.visitSingularStringField(value: self.url, fieldNumber: 3)
+    }
+    if !self.path.isEmpty {
+      try visitor.visitSingularStringField(value: self.path, fieldNumber: 4)
+    }
+    if !self.message.isEmpty {
+      try visitor.visitSingularStringField(value: self.message, fieldNumber: 5)
+    }
+    if !self.host.isEmpty {
+      try visitor.visitSingularStringField(value: self.host, fieldNumber: 6)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: WireComposeLinkReply, rhs: WireComposeLinkReply) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs.kind != rhs.kind {return false}
+    if lhs.url != rhs.url {return false}
+    if lhs.path != rhs.path {return false}
+    if lhs.message != rhs.message {return false}
+    if lhs.host != rhs.host {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -10731,7 +10853,7 @@ nonisolated extension WireSettingsUpdate: SwiftProtobuf.Message, SwiftProtobuf._
 
 nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Frame"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}width\0\u{1}height\0\u{3}window_id\0\u{1}theme\0\u{1}clipboard\0\u{1}cursor\0\u{3}grid_len\0\u{1}copies\0\u{1}rows\0\u{3}pane_len\0\u{1}panes\0\u{1}menus\0\u{3}status_bar\0\u{3}file_explorer\0\u{1}separators\0\u{1}popups\0\u{1}palette\0\u{3}trust_dialog\0\u{3}context_menu\0\u{3}keybinding_editor\0\u{1}settings\0\u{1}timing\0\u{3}input_reply\0\u{3}compose_assets\0\u{3}viewport_reply\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}seq\0\u{1}width\0\u{1}height\0\u{3}window_id\0\u{1}theme\0\u{1}clipboard\0\u{1}cursor\0\u{3}grid_len\0\u{1}copies\0\u{1}rows\0\u{3}pane_len\0\u{1}panes\0\u{1}menus\0\u{3}status_bar\0\u{3}file_explorer\0\u{1}separators\0\u{1}popups\0\u{1}palette\0\u{3}trust_dialog\0\u{3}context_menu\0\u{3}keybinding_editor\0\u{1}settings\0\u{1}timing\0\u{3}input_reply\0\u{3}compose_assets\0\u{3}viewport_reply\0\u{3}link_reply\0")
 
   fileprivate class _StorageClass {
     var _seq: UInt64 = 0
@@ -10760,6 +10882,7 @@ nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
     var _inputReply: WireInputReply? = nil
     var _composeAssets: [WireComposeAssetChunk] = []
     var _viewportReply: WireComposeViewportReply? = nil
+    var _linkReply: WireComposeLinkReply? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -10796,6 +10919,7 @@ nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
       _inputReply = source._inputReply
       _composeAssets = source._composeAssets
       _viewportReply = source._viewportReply
+      _linkReply = source._linkReply
     }
   }
 
@@ -10840,6 +10964,7 @@ nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         case 24: try { try decoder.decodeSingularMessageField(value: &_storage._inputReply) }()
         case 25: try { try decoder.decodeRepeatedMessageField(value: &_storage._composeAssets) }()
         case 26: try { try decoder.decodeSingularMessageField(value: &_storage._viewportReply) }()
+        case 27: try { try decoder.decodeSingularMessageField(value: &_storage._linkReply) }()
         default: break
         }
       }
@@ -10930,6 +11055,9 @@ nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
       try { if let v = _storage._viewportReply {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 26)
       } }()
+      try { if let v = _storage._linkReply {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 27)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10965,6 +11093,7 @@ nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
         if _storage._inputReply != rhs_storage._inputReply {return false}
         if _storage._composeAssets != rhs_storage._composeAssets {return false}
         if _storage._viewportReply != rhs_storage._viewportReply {return false}
+        if _storage._linkReply != rhs_storage._linkReply {return false}
         return true
       }
       if !storagesAreEqual {return false}
@@ -10976,7 +11105,7 @@ nonisolated extension WireFrame: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
 
 nonisolated extension WireServerHello: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ServerHello"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}scene\0\u{3}compose_region_probes\0\u{3}native_popup_projection\0\u{3}compose_source_selections\0\u{3}compose_semantic_index\0\u{3}compose_document_text\0\u{3}compose_document_updates\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}scene\0\u{3}compose_region_probes\0\u{3}native_popup_projection\0\u{3}compose_source_selections\0\u{3}compose_semantic_index\0\u{3}compose_document_text\0\u{3}compose_document_updates\0\u{3}compose_link_open\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -10992,6 +11121,7 @@ nonisolated extension WireServerHello: SwiftProtobuf.Message, SwiftProtobuf._Mes
       case 6: try { try decoder.decodeSingularBoolField(value: &self.composeSemanticIndex) }()
       case 7: try { try decoder.decodeSingularBoolField(value: &self.composeDocumentText) }()
       case 8: try { try decoder.decodeSingularBoolField(value: &self.composeDocumentUpdates) }()
+      case 9: try { try decoder.decodeSingularBoolField(value: &self.composeLinkOpen) }()
       default: break
       }
     }
@@ -11026,6 +11156,9 @@ nonisolated extension WireServerHello: SwiftProtobuf.Message, SwiftProtobuf._Mes
     if self.composeDocumentUpdates != false {
       try visitor.visitSingularBoolField(value: self.composeDocumentUpdates, fieldNumber: 8)
     }
+    if self.composeLinkOpen != false {
+      try visitor.visitSingularBoolField(value: self.composeLinkOpen, fieldNumber: 9)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -11038,6 +11171,7 @@ nonisolated extension WireServerHello: SwiftProtobuf.Message, SwiftProtobuf._Mes
     if lhs.composeSemanticIndex != rhs.composeSemanticIndex {return false}
     if lhs.composeDocumentText != rhs.composeDocumentText {return false}
     if lhs.composeDocumentUpdates != rhs.composeDocumentUpdates {return false}
+    if lhs.composeLinkOpen != rhs.composeLinkOpen {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -12685,6 +12819,55 @@ nonisolated extension WireApplied: SwiftProtobuf.Message, SwiftProtobuf._Message
 
   public static func ==(lhs: WireApplied, rhs: WireApplied) -> Bool {
     if lhs.seq != rhs.seq {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension WireComposeOpenLink: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ComposeOpenLink"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}id\0\u{1}scope\0\u{1}start\0\u{1}end\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularUInt64Field(value: &self.id) }()
+      case 2: try { try decoder.decodeSingularMessageField(value: &self._scope) }()
+      case 3: try { try decoder.decodeSingularUInt64Field(value: &self.start) }()
+      case 4: try { try decoder.decodeSingularUInt64Field(value: &self.end) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if self.id != 0 {
+      try visitor.visitSingularUInt64Field(value: self.id, fieldNumber: 1)
+    }
+    try { if let v = self._scope {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 2)
+    } }()
+    if self.start != 0 {
+      try visitor.visitSingularUInt64Field(value: self.start, fieldNumber: 3)
+    }
+    if self.end != 0 {
+      try visitor.visitSingularUInt64Field(value: self.end, fieldNumber: 4)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: WireComposeOpenLink, rhs: WireComposeOpenLink) -> Bool {
+    if lhs.id != rhs.id {return false}
+    if lhs._scope != rhs._scope {return false}
+    if lhs.start != rhs.start {return false}
+    if lhs.end != rhs.end {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

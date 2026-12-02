@@ -27,6 +27,7 @@ private final class ScenePeer: @unchecked Sendable {
   private var receivedViewports: [WireComposeViewportRequest] = []
   private var receivedAssets: [WireComposeAssetRequest] = []
   private var receivedIndexes: [WireComposeIndexRequest] = []
+  private var receivedLinks: [WireComposeOpenLink] = []
   private var sequence: UInt64 = 0
   private var applied: UInt64 = 0
   private let holdReadEOF: DispatchSemaphore?
@@ -38,6 +39,7 @@ private final class ScenePeer: @unchecked Sendable {
   var viewports: [WireComposeViewportRequest] { lock.lock(); defer { lock.unlock() }; return receivedViewports }
   var assets: [WireComposeAssetRequest] { lock.lock(); defer { lock.unlock() }; return receivedAssets }
   var indexes: [WireComposeIndexRequest] { lock.lock(); defer { lock.unlock() }; return receivedIndexes }
+  var openLinks: [WireComposeOpenLink] { lock.lock(); defer { lock.unlock() }; return receivedLinks }
   var lastApplied: UInt64 { lock.lock(); defer { lock.unlock() }; return applied }
 
   init(pane: WirePane, version: UInt32 = SceneWire.version, regionProbes: Bool = true, nativePopups: Bool = true,
@@ -82,6 +84,7 @@ private final class ScenePeer: @unchecked Sendable {
             $0.version = version; $0.composeRegionProbes = regionProbes; $0.nativePopupProjection = nativePopups; $0.scene = self.frame(pane: pane)
             $0.composeSourceSelections = sourceSelections
             $0.composeSemanticIndex = semanticIndex
+            $0.composeLinkOpen = true
           }
           send(.serverHello, hello)
           if greeting == .duplicate { send(.serverHello, hello) }
@@ -97,6 +100,8 @@ private final class ScenePeer: @unchecked Sendable {
           lock.lock(); receivedViewports.append(request); lock.unlock()
         } else if kind == SceneWire.Kind.composeAsset.rawValue, let request = try? WireComposeAssetRequest(serializedBytes: payload) {
           lock.lock(); receivedAssets.append(request); lock.unlock()
+        } else if kind == SceneWire.Kind.composeOpenLink.rawValue, let request = try? WireComposeOpenLink(serializedBytes: payload) {
+          lock.lock(); receivedLinks.append(request); lock.unlock()
         }
       }
       // A write-fault fixture can keep the server's output half alive after
@@ -860,12 +865,14 @@ final class ComposeInputTests: XCTestCase {
     try await eventually { editor.grid?.focusedCompose?.layout.links.count == 1 }
     let grid = try XCTUnwrap(editor.grid), shown = try XCTUnwrap(grid.focusedCompose)
     var point = CGPoint.zero
+    // The destination, then what a ⌘-click does.
+    let hint = "\n" + LinkHint.text(for: "docs/café.md")
     for token in ["c", "👩🏽‍💻", "ש"] {
       let range = (source as NSString).range(of: token)
       let rect = try XCTUnwrap(ComposeAccessibilityText(pane: shown).bounds(for: range))
       point = CGPoint(x: rect.midX, y: rect.midY)
-      XCTAssertEqual(grid.composeLinkDescription(at: point), "docs/café.md")
-      XCTAssertEqual(grid.view(grid, stringForToolTip: 0, point: point, userData: nil), "docs/café.md")
+      XCTAssertEqual(grid.composeLinkDescription(at: point), "docs/café.md" + hint)
+      XCTAssertEqual(grid.view(grid, stringForToolTip: 0, point: point, userData: nil), "docs/café.md" + hint)
     }
     let plain = try XCTUnwrap(ComposeAccessibilityText(pane: shown).bounds(for: NSRange(location: 0, length: 1)))
     XCTAssertNil(grid.composeLinkDescription(at: CGPoint(x: plain.midX, y: plain.midY)))
@@ -873,7 +880,7 @@ final class ComposeInputTests: XCTestCase {
     scene.compose.bufferRevision = 5; scene.compose.spans[0].linkTarget = "docs/cafe\u{301}.md"
     peer.show(scene)
     try await eventually { grid.focusedCompose?.pane.compose.bufferRevision == 5 }
-    XCTAssertTrue(try XCTUnwrap(grid.composeLinkDescription(at: point)).utf8.elementsEqual("docs/cafe\u{301}.md".utf8))
+    XCTAssertTrue(try XCTUnwrap(grid.composeLinkDescription(at: point)).utf8.elementsEqual(("docs/cafe\u{301}.md" + hint).utf8))
     scene.compose.bufferRevision = 6
     scene.compose.spans[0].clearLinkTarget()
     scene.compose.spans[0].linkTargetBytes = 5_242_904
@@ -881,11 +888,35 @@ final class ComposeInputTests: XCTestCase {
     peer.show(scene)
     try await eventually { grid.focusedCompose?.pane.compose.bufferRevision == 6 }
     XCTAssertEqual(grid.composeLinkDescription(at: point),
-      "https://example.invalid/café…\nEdit the link to inspect its full destination (5242904 bytes).")
+      "https://example.invalid/café…\nEdit the link to inspect its full destination (5242904 bytes)." + "\n" + LinkHint.text(for: nil))
     XCTAssertNil(grid.focusedCompose?.layout.links.first?.target, "a preview is never an actionable target")
     XCTAssertTrue(peer.inputs.isEmpty, "reading a destination never follows it or moves a cursor")
     editor.detachAll()
     XCTAssertNil(grid.composeLinkDescription(at: point))
+  }
+
+  /// A ⌘-click on a link sends only its source range; explainer anchors find links by what they show.
+  @MainActor
+  func testCommandClickSendsTheLinkSourceRangeAndAnchorsNameLinksByTheirText() async throws {
+    let source = "See the guide now"
+    var scene = pane(source, width: 40)
+    let start = UInt64("See ".utf8.count), end = UInt64("See the guide".utf8.count)
+    scene.compose.spans = [.with { $0.start = start; $0.end = end; $0.flags = 16; $0.linkTarget = "docs/guide.md#install" }]
+    let peer = try ScenePeer(pane: scene); defer { peer.close() }
+    let editor = richEditor(); defer { editor.detachAll() }
+    editor.attach(socketPath: peer.path, app: nil)
+    try await eventually { editor.grid?.focusedCompose?.layout.links.count == 1 }
+    let grid = try XCTUnwrap(editor.grid)
+    let links = grid.visibleComposeLinks()
+    XCTAssertEqual(links.map(\.text), ["the guide"])
+    let shown = try XCTUnwrap(grid.focusedCompose)
+    let label = try XCTUnwrap(ComposeAccessibilityText(pane: shown).bounds(for: (source as NSString).range(of: "guide")))
+    XCTAssertTrue(links[0].rect.intersects(label.offsetBy(dx: shown.origin.x, dy: shown.origin.y)))
+    links[0].open()
+    try await eventually { !peer.openLinks.isEmpty }
+    XCTAssertEqual(peer.openLinks.map { $0.start..<$0.end }, [start..<end])
+    XCTAssertEqual(peer.openLinks[0].scope.buffer, shown.pane.buffer)
+    XCTAssertTrue(peer.inputs.isEmpty, "following a link isn't document input")
   }
 
   @MainActor

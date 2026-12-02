@@ -98,6 +98,8 @@ struct TutorialWorld {
 
     Write **clear ideas** with *room to breathe*. This page follows the available pane width.
 
+    More in [my ideas](ideas.md), [the next small steps](#the-next-small-steps) and [the project page](https://example.com/field-notes).
+
     ## A view from the harbour
 
     ![Harbour at dawn](../../camera/harbour-at-dawn.jpg)
