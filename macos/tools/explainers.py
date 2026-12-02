@@ -342,7 +342,7 @@ E['open_in_apps'] = dict(
            wait({'rows': {'side': 'right', 'contains': 'deploy.command'}}, timeout=10),
            cursor('right', 'deploy.command'), keys('@enter_dir'), wait({'sheet': 'open-files'}), hl('sheet.open-files.apps', hold=2200),
            {'click': 'sheet.open-files.cancel'}, wait({'sheet': None}), {'unhighlight': True},
-           cap('The list', 'Settings › Apps lists the default apps on this Mac; turn any of them on or off'),
+           cap('The list', 'Settings › Apps lists the default apps on this Mac with their file types; each type has its own switch'),
            {'open_window': 'settings', 'note': 'apps'}, wait({'window': 'settings'}), wait({'anchor': 'settings.apps.list'}, timeout=10),
            hl('settings.apps.list', hold=2400), {'close_window': 'settings'}, {'unhighlight': True},
            cap('Or the editor', 'A file type can go to the editor instead; F4 always does. Here Lua scripts go there'),

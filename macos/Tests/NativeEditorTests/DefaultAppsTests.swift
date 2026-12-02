@@ -64,6 +64,45 @@ final class DefaultAppsTests: XCTestCase {
     XCTAssertEqual(plan.asks.map(\.app.id), ["com.apple.Preview"])
   }
 
+  func testSwitchesArePerType() {
+    let xcode = AppRef(id: "com.apple.dt.Xcode", url: URL(fileURLWithPath: "/Applications/Xcode.app"), name: "Xcode")
+    var preferences = OpenPreferences()
+    preferences.set(xcode, "md", on: false)
+    preferences.set(music, "mp3", on: true)
+    XCTAssertFalse(preferences.isOn(xcode, "md"))
+    XCTAssertTrue(preferences.isOn(xcode, "swift"), "the other types of an app keep its default")
+    XCTAssertTrue(preferences.isOn(music, "mp3"))
+    XCTAssertFalse(preferences.isOn(music, "m4a"))
+    // A switch back to the default isn't kept.
+    preferences.set(xcode, "md", on: true)
+    XCTAssertNil(preferences.appTypes["com.apple.dt.Xcode"])
+    // A whole-app choice from before is the fallback; a type's switch wins over it.
+    preferences.apps["com.apple.Music"] = true
+    XCTAssertTrue(preferences.isOn(music, "m4a"))
+    preferences.set(music, "m4a", on: false)
+    XCTAssertFalse(preferences.isOn(music, "m4a"))
+
+    var rulesPreferences = OpenPreferences()
+    rulesPreferences.set(sublime, "go", on: false)
+    let plan = rules(rulesPreferences).plan(files("main.go", "a.jpg"))
+    XCTAssertEqual(plan.groups.map(\.app.id), ["com.apple.Preview"])
+    XCTAssertEqual(plan.asks.map(\.app.id), ["com.sublimetext.4"])
+  }
+
+  func testSettingsGroupTypesByTheAppThatOpensThem() {
+    var preferences = OpenPreferences()
+    preferences.types = ["py": "com.sublimetext.4", "lua": OpenPreferences.editor]
+    preferences.seenTypes = ["foo"]
+    let defaults = ["py": vlc, "swift": vlc, "jpg": preview, "foo": preview, "lua": vlc]
+    let groups = DefaultAppsSurvey.groups(preferences, defaults: defaults, chosen: { $0 == sublime.id ? self.sublime : nil })
+    XCTAssertEqual(groups.map(\.id), [OpenPreferences.editor, "com.apple.Preview", "com.sublimetext.4", "org.videolan.vlc"])
+    XCTAssertEqual(groups[0].types.map(\.ext), ["lua"])
+    XCTAssertEqual(groups[1].types.map(\.ext), ["jpg", "foo"], "a type Enter met is listed after the surveyed ones")
+    XCTAssertEqual(groups[2].types.map(\.ext), ["py"])
+    XCTAssertTrue(groups[2].types[0].chosen)
+    XCTAssertEqual(groups[3].types.map(\.ext), ["swift"], "a type chosen for another app leaves its default app's group")
+  }
+
   func testKnownIdsCountOnlyFromAppFolders() {
     XCTAssertTrue(KnownApps.onByDefault(preview))
     XCTAssertTrue(KnownApps.onByDefault(vlc))
@@ -89,6 +128,6 @@ final class DefaultAppsTests: XCTestCase {
     XCTAssertEqual(older.open, OpenPreferences())
     let partial = try JSONDecoder().decode(OpenPreferences.self, from: Data(#"{"types": {"md": "editor"}}"#.utf8))
     XCTAssertEqual(partial.types, ["md": "editor"])
-    XCTAssertTrue(partial.apps.isEmpty && partial.met.isEmpty)
+    XCTAssertTrue(partial.apps.isEmpty && partial.appTypes.isEmpty && partial.seenTypes.isEmpty)
   }
 }

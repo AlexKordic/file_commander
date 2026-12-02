@@ -3,24 +3,41 @@ import ExplainerKit
 import FCKit
 import UniformTypeIdentifiers
 
-/// What Settings › Apps keeps: the apps Enter may open files in, and file types sent elsewhere.
+/// What Settings › Apps keeps: which file types Enter opens in their default apps, and file types sent elsewhere.
 struct OpenPreferences: Codable, Equatable {
   /// What a file type may be sent to besides an app: File Commander's editor.
   static let editor = "editor"
-  /// The user's choices by bundle id; an app without one follows `KnownApps`.
+  /// The user's switches, by bundle id and then extension (lowercased, without the dot; "" for files without one).
+  /// A type without a switch follows `apps`, then `KnownApps`.
+  var appTypes: [String: [String: Bool]] = [:]
+  /// Whole-app choices, from before the switches were per type; a type's switch wins.
   var apps: [String: Bool] = [:]
-  /// Extension (lowercased, without the dot) to `editor` or an app's bundle id.
+  /// Extension to `editor` or an app's bundle id: that type goes there instead of its default app.
   var types: [String: String] = [:]
-  /// Apps Enter met or the user added, by bundle id, with where they were, so Settings lists them.
-  var met: [String: String] = [:]
+  /// Extensions Enter met that the survey doesn't list, so Settings › Apps shows them too.
+  var seenTypes: [String] = []
 
   init() {}
 
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
+    appTypes = try c.decodeIfPresent([String: [String: Bool]].self, forKey: .appTypes) ?? [:]
     apps = try c.decodeIfPresent([String: Bool].self, forKey: .apps) ?? [:]
     types = try c.decodeIfPresent([String: String].self, forKey: .types) ?? [:]
-    met = try c.decodeIfPresent([String: String].self, forKey: .met) ?? [:]
+    seenTypes = try c.decodeIfPresent([String].self, forKey: .seenTypes) ?? []
+  }
+
+  /// Whether Enter opens files of this type in this app, their default app, without asking.
+  func isOn(_ app: AppRef, _ ext: String) -> Bool { appTypes[app.id]?[ext] ?? wholeApp(app) }
+
+  /// What a type's switch falls back to.
+  func wholeApp(_ app: AppRef) -> Bool { apps[app.id] ?? KnownApps.onByDefault(app) }
+
+  /// Sets a type's switch; one that matches the fallback is not kept.
+  mutating func set(_ app: AppRef, _ ext: String, on: Bool) {
+    var switches = appTypes[app.id] ?? [:]
+    switches[ext] = on == wholeApp(app) ? nil : on
+    appTypes[app.id] = switches.isEmpty ? nil : switches
   }
 }
 
@@ -124,8 +141,6 @@ struct OpenRules {
   var defaultApp: (URL) -> AppRef?
   var appWithID: (String) -> AppRef?
 
-  func isOn(_ app: AppRef) -> Bool { preferences.apps[app.id] ?? KnownApps.onByDefault(app) }
-
   func plan(_ files: [URL], side: Int = 0) -> OpenPlan {
     var plan = OpenPlan(side: side)
     func add(_ file: URL, _ app: AppRef, to list: inout [AppFiles]) {
@@ -139,7 +154,7 @@ struct OpenRules {
         if let app = appWithID(choice) { add(file, app, to: &plan.groups); continue }
       }
       guard let app = defaultApp(file) else { plan.noApp.append(file); continue }
-      if isOn(app) { add(file, app, to: &plan.groups) } else { add(file, app, to: &plan.asks) }
+      if preferences.isOn(app, ext) { add(file, app, to: &plan.groups) } else { add(file, app, to: &plan.asks) }
     }
     return plan
   }
@@ -164,27 +179,19 @@ enum DefaultAppsSurvey {
   ttf otf woff woff2 ics vcf eml webloc url ipa sqlite db
   """.split(whereSeparator: \.isWhitespace).map(String.init)
 
-  struct Row: Identifiable {
-    var app: AppRef
-    var extensions: [String]
-    var id: String { app.id }
+  /// The surveyed types, then those Enter met and those with a choice, each once.
+  static func allTypes(_ preferences: OpenPreferences) -> [String] {
+    var seen = Set<String>()
+    return (extensions + preferences.seenTypes + preferences.types.keys.sorted()).filter { !$0.isEmpty && seen.insert($0).inserted }
   }
 
-  /// One row per app: those that are default for a surveyed type, then those the user met or chose.
-  static func run(_ preferences: OpenPreferences) -> [Row] {
-    var rows: [String: Row] = [:]
-    for ext in extensions {
-      guard let type = UTType(filenameExtension: ext), let url = NSWorkspace.shared.urlForApplication(toOpen: type) else { continue }
-      let app = AppRef(url: url)
-      rows[app.id, default: Row(app: app, extensions: [])].extensions.append(ext)
+  /// Each type's default app; types no app opens are left out.
+  static func defaults(_ types: [String]) -> [String: AppRef] {
+    var out: [String: AppRef] = [:]
+    for ext in types {
+      if let type = UTType(filenameExtension: ext), let url = NSWorkspace.shared.urlForApplication(toOpen: type) { out[ext] = AppRef(url: url) }
     }
-    let others = Set(preferences.met.keys).union(preferences.apps.keys).union(preferences.types.values.filter { $0 != OpenPreferences.editor })
-    for id in others where rows[id] == nil {
-      let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) ?? preferences.met[id].map { URL(fileURLWithPath: $0) }
-      guard let url, FileManager.default.fileExists(atPath: url.path) else { continue }
-      rows[id] = Row(app: AppRef(id: id, url: url, name: AppRef(url: url).name), extensions: [])
-    }
-    return rows.values.sorted { $0.app.name.localizedStandardCompare($1.app.name) == .orderedAscending }
+    return out
   }
 
   /// The apps that say they open files of this type, for a file type's choice.
@@ -193,6 +200,36 @@ enum DefaultAppsSurvey {
     var seen = Set<String>()
     return NSWorkspace.shared.urlsForApplications(toOpen: type).map(AppRef.init(url:)).filter { seen.insert($0.id).inserted }
       .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  /// One group per app, with the types Enter opens there: types whose default app it is, and
+  /// types chosen for it. `nil` is File Commander's editor.
+  struct Group: Identifiable {
+    var app: AppRef?
+    var types: [(ext: String, chosen: Bool)]
+    var id: String { app?.id ?? OpenPreferences.editor }
+  }
+
+  static func groups(_ preferences: OpenPreferences, defaults: [String: AppRef], chosen: (String) -> AppRef?) -> [Group] {
+    var groups: [String: Group] = [:]
+    for ext in allTypes(preferences) {
+      if let choice = preferences.types[ext] {
+        if choice == OpenPreferences.editor {
+          groups[choice, default: Group(app: nil, types: [])].types.append((ext, true))
+          continue
+        }
+        if let app = chosen(choice) {
+          groups[app.id, default: Group(app: app, types: [])].types.append((ext, true))
+          continue
+        }
+      }
+      guard let app = defaults[ext] else { continue }
+      groups[app.id, default: Group(app: app, types: [])].types.append((ext, false))
+    }
+    return groups.values.sorted { a, b in
+      guard let left = a.app, let right = b.app else { return a.app == nil }
+      return left.name.localizedStandardCompare(right.name) == .orderedAscending
+    }
   }
 }
 
@@ -205,8 +242,11 @@ extension AppController {
   /// Enter on files: an "OpenDefault" request from the engine.
   func openInApps(_ request: DialogRequest) {
     let plan = OpenRules.live(preferences.open).plan(request.selected.map { URL(fileURLWithPath: $0) }, side: request.side)
-    for group in plan.groups + plan.asks where preferences.open.met[group.app.id] == nil && !recordsOpens {
-      preferences.open.met[group.app.id] = group.app.url.path
+    // Types the survey doesn't list stay in Settings › Apps once Enter has met them.
+    let listed = Set(DefaultAppsSurvey.allTypes(preferences.open))
+    for ext in Set((plan.groups + plan.asks).flatMap { $0.files.map { $0.pathExtension.lowercased() } })
+    where !ext.isEmpty && !listed.contains(ext) && !recordsOpens && preferences.open.seenTypes.count < 200 {
+      preferences.open.seenTypes.append(ext)
     }
     Trace.write("open \(plan.groups.map { "\($0.app.id)×\($0.files.count)" }) ask \(plan.asks.map(\.app.id)) editor \(plan.toEditor.count) none \(plan.noApp.count)")
     if plan.needsQuestion {

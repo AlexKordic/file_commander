@@ -20,7 +20,7 @@ struct OpenFilesSheet: View {
           VStack(alignment: .leading, spacing: 4) {
             row(group, note: runs ? "Runs the file" : "Off in Settings › Apps")
             if !runs {
-              Toggle("Turn on \(group.app.name) for Enter", isOn: Binding(
+              Toggle("Always open \(typeNames(group)) in \(group.app.name)", isOn: Binding(
                 get: { allow.contains(group.app.id) },
                 set: { on in if on { allow.insert(group.app.id) } else { allow.remove(group.app.id) } }))
                 .padding(.leading, 34)
@@ -75,6 +75,17 @@ struct OpenFilesSheet: View {
     }
   }
 
+  /// The group's file types, as the switches in Settings › Apps name them.
+  private func types(_ group: AppFiles) -> [String] {
+    var seen = Set<String>()
+    return group.files.map { $0.pathExtension.lowercased() }.filter { seen.insert($0).inserted }
+  }
+
+  private func typeNames(_ group: AppFiles) -> String {
+    let names = types(group).map { $0.isEmpty ? "files without an extension" : ".\($0)" }
+    return names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + names.last! : names.joined()
+  }
+
   private func names(_ files: [URL]) -> String {
     let names = files.map(\.lastPathComponent)
     return names.count > 5 ? names.prefix(4).joined(separator: ", ") + " and \(names.count - 4) more" : names.joined(separator: ", ")
@@ -86,7 +97,9 @@ struct OpenFilesSheet: View {
   }
 
   private func open() {
-    for id in allow { app.preferences.open.apps[id] = true }
+    for group in plan.asks where allow.contains(group.app.id) {
+      for ext in types(group) { app.preferences.open.set(group.app, ext, on: true) }
+    }
     app.sheet = nil
     app.focusPane(plan.side)
     app.carryOut(plan, asked: true)

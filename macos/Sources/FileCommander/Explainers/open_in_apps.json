@@ -184,12 +184,12 @@
     },
     {
       "caption": "The list",
-      "sub": "Settings › Apps lists the default apps on this Mac; turn any of them on or off",
-      "id": "open_in_apps.a-d1872cabc0-1",
+      "sub": "Settings › Apps lists the default apps on this Mac with their file types; each type has its own switch",
+      "id": "open_in_apps.a-3270d4e942-1",
       "presentation": {
         "id": "open_in_apps.the-list",
         "title": "The list",
-        "narration": "The list. Settings › Apps lists the default apps on this Mac; turn any of them on or off.",
+        "narration": "The list. Settings › Apps lists the default apps on this Mac with their file types; each type has its own switch.",
         "trailing_hold": 0.35,
         "lead_in": 0.12
       }
