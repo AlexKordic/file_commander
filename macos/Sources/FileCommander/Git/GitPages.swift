@@ -109,12 +109,17 @@ struct GitGroupHeader: View {
   }
 }
 
+extension GitChange {
+  /// Its row's key on the Changes page, for folding and the keyboard: "changes:<group>:<path>".
+  var rowKey: String { "changes:\(group.rawValue):\(path)" }
+}
+
 /// One file of the Changes page: its row, pinned while its diff scrolls under it, and the diff when unfolded.
 struct GitChangeSection: View {
   let change: GitChange
   @Environment(AppController.self) private var app
 
-  var key: String { "changes:\(change.group.rawValue):\(change.path)" }
+  var key: String { change.rowKey }
 
   var body: some View {
     let unfolded = app.git.isUnfolded(key)
@@ -304,10 +309,10 @@ struct GitInlineDiff: View {
             if !diff.note.isEmpty { note(diff.note, systemImage: "info.circle") }
             if git.sideBySide(diff) {
               // Side by side: reading, not staging lines (spec 8.1).
-              GitSideBySideLines(lines: diff.lines, theme: app.theme,
+              GitSideBySideLines(lines: diff.lines, theme: app.theme, wraps: git.wraps(sideBySide: true),
                                  onOpenInEditor: { line in git.openInEditor(path: path, line: line.newLine > 0 ? line.newLine : line.oldLine) })
             } else {
-            GitDiffLines(lines: diff.lines, theme: app.theme, query: query, controller: git, focusKey: focusKey,
+            GitDiffLines(lines: diff.lines, theme: app.theme, wraps: git.wraps(sideBySide: false), query: query, controller: git, focusKey: focusKey,
                          onCursor: { line in git.cursor = (path, line) },
                          onOpenInEditor: { line in git.openInEditor(path: path, line: line.newLine > 0 ? line.newLine : line.oldLine) })
             }

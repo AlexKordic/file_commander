@@ -1208,6 +1208,8 @@ No new third-party dependency is needed.
 
 ### 20.4 Text surfaces
 
+**As built (decided 2026-12-02):** diffs are drawn by File Commander's own view (`macos/Sources/FileCommander/Git/GitDiffView.swift`), the native fallback described below, which wraps and scrolls sideways as [8.3](#83-whitespace-and-wrapping) says. The Fresh surfaces in the rest of this section are not built.
+
 File text in the Git view is Fresh's. A Fresh session shows one buffer at a time, and the design accepts that instead of working around it: **one editor is live, the others are pictures of it.**
 
 | Form | What it is | Used for |
@@ -1322,7 +1324,7 @@ For M0, before any Git feature:
 | `git.env` | `{}` | Extra environment variables for every Git process (`GIT_SSH`, a proxy, …). |
 | `git.follow_pane` | on | Switching to Git opens the repository of the focused pane's folder. |
 | `git.layout` | `auto` | `auto`, `three`, `two`, `one` columns ([Layout](#32-layout)). |
-| `git.unfold_changes` | `never` | Which rows of the Changes page start unfolded: `never`, `small` (when the page has few changes), `always`. |
+| `git.unfold_changes` | `never` | Which rows of the Changes page start unfolded: `never`, `small` (when the page has at most 10 files and 1 000 changed lines), `always`. Each row starts so once, when it arrives in its group. |
 | `git.unfold_commit_files` | `small` | The same for Commit pages; `small` is at most 10 files and 1 000 changed lines. |
 | `git.history_rows` | `roomy` | `roomy` (two lines) or `compact` (one line with columns). |
 | `git.history_columns` | author, date | Columns shown in compact rows. |

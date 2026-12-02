@@ -250,6 +250,15 @@ extension GitController {
     return detailWidth >= CGFloat(app.preferences.git.sideBySideMinColumns) * width
   }
 
+  /// Whether long diff lines wrap (spec 8.3): Automatic wraps unified diffs and scrolls side-by-side ones sideways.
+  func wraps(sideBySide: Bool) -> Bool {
+    switch app?.preferences.git.wrap ?? .auto {
+    case .on: return true
+    case .off: return false
+    case .auto: return !sideBySide
+    }
+  }
+
   /// Whether this diff is shown side by side (spec 8.1): files with one side only are always one column.
   func sideBySide(_ diff: GitDiff) -> Bool {
     guard let app, !diff.newFile, !diff.deleted else { return false }

@@ -47,6 +47,8 @@ final class GitController {
     var forward: [Selection] = []
     var referencesFilter = ""
     var foldedFolders: Set<String> = []
+    /// The Changes page's rows met so far, by row key: each starts folded or unfolded once, then stays as it was left (spec 7.1).
+    var changesMet: Set<String> = []
   }
   private(set) var tabStates: [UInt64: TabState] = [:]
 
@@ -641,9 +643,11 @@ final class GitController {
     let tabs = engine.gitTabs
     if tabs != self.tabs { self.tabs = tabs }
     let active = engine.gitActiveTab
-    if active != activeTab { activeTab = active }
+    let tabMoved = active != activeTab
+    if tabMoved { activeTab = active }
     let repo = engine.gitRepo(active)
-    if repo != self.repo { self.repo = repo }
+    let repoMoved = repo != self.repo
+    if repoMoved { self.repo = repo }
     let recent = engine.gitRecent
     if recent != self.recent { self.recent = recent }
     if tabs.isEmpty && !startPage { startPage = true }
@@ -653,7 +657,8 @@ final class GitController {
       let stashes = engine.gitStashes(active)
       if stashes != self.stashes { self.stashes = stashes }
       let changes = engine.gitChanges(active)
-      if changes != self.changes { self.changes = changes }
+      let changesMoved = changes != self.changes
+      if changesMoved { self.changes = changes }
       let history = engine.gitHistoryState(active)
       if history != self.history { self.history = history }
       let search = engine.gitSearchState(active)
@@ -666,6 +671,7 @@ final class GitController {
       if identity != self.identity { self.identity = identity }
       let progress = engine.gitRunning(active)
       if progress != self.progress { self.progress = progress }
+      if tabMoved || repoMoved || changesMoved { meetChanges() }
     } else {
       if !refs.isEmpty { refs = [] }
       if !stashes.isEmpty { stashes = [] }
@@ -730,18 +736,47 @@ final class GitController {
     return q
   }
 
+  /// Whether the files of a page start unfolded: Small is at most 10 files and 1 000 changed lines (spec 21).
+  static func startsUnfolded(_ rule: GitPreferences.Unfold, files: Int, lines: Int64) -> Bool {
+    rule == .always || (rule == .small && files <= 10 && lines <= 1000)
+  }
+
   /// Small commits start unfolded (Settings › Git: files of a commit start…).
   func unfoldSmallCommit(_ commit: GitCommit) {
     guard let prefs = app?.preferences.git else { return }
     let lines = commit.files.reduce(Int64(0)) { $0 + $1.added + $1.removed }
-    let unfold = prefs.unfoldCommitFiles == .always || (prefs.unfoldCommitFiles == .small && commit.files.count <= 10 && lines <= 1000)
-    guard unfold else { return }
+    guard Self.startsUnfolded(prefs.unfoldCommitFiles, files: commit.files.count, lines: lines) else { return }
     var s = state
     let marker = "commit-unfolded:" + commit.oid
     guard !s.unfolded.contains(marker) else { return }
     s.unfolded.insert(marker)
     for file in commit.files { s.unfolded.insert("commit:\(commit.oid):\(file.path)") }
     state = s
+  }
+
+  /// Rows new to the Changes page start folded or unfolded as Settings › Git says; a row that left its group forgets how it was, so it arrives anew when it comes back (spec 7.1). False when nothing changed.
+  static func meet(_ changes: [GitChange], rule: GitPreferences.Unfold, in state: inout TabState) -> Bool {
+    let keys = Set(changes.map(\.rowKey))
+    let stale = state.unfolded.contains { $0.hasPrefix("changes:") && !keys.contains($0) }
+    guard keys != state.changesMet || stale else { return false }
+    state.unfolded = state.unfolded.filter { !$0.hasPrefix("changes:") || keys.contains($0) }
+    let lines = changes.reduce(Int64(0)) { $0 + $1.added + $1.removed }
+    if startsUnfolded(rule, files: changes.count, lines: lines) { state.unfolded.formUnion(keys.subtracting(state.changesMet)) }
+    state.changesMet = keys
+    return true
+  }
+
+  /// Meets the active tab's Changes page once its status is read and its saved view is back.
+  private func meetChanges() {
+    guard let app, repo.present, repo.loaded, activeTab != 0, viewRestored.contains(activeTab) else { return }
+    var s = state
+    if Self.meet(changes, rule: app.preferences.git.unfoldChanges, in: &s) { state = s }
+  }
+
+  /// Settings › Git changed how the Changes page's rows start: the rows there now start over under it, keeping those already unfolded.
+  func changesRuleChanged() {
+    for id in tabStates.keys { tabStates[id]?.changesMet = [] }
+    meetChanges()
   }
 
   /// Open in Editor (F4) on a file of the repository, at a line of the working-tree file.
@@ -944,6 +979,7 @@ final class GitController {
   func restoreView() {
     guard repo.present, activeTab != 0, !viewRestored.contains(activeTab) else { return }
     viewRestored.insert(activeTab)
+    defer { meetChanges() }
     guard let data = try? Data(contentsOf: viewURL(repo.path)),
           let saved = try? JSONDecoder().decode(GitSavedView.self, from: data) else { return }
     var s = state
@@ -1040,6 +1076,13 @@ final class GitController {
 
   func close(_ tab: UInt64) {
     engine.gitClose(tab)
+    reload()
+  }
+
+  /// Puts a tab where another one is: before it when coming from the right, after it when coming from the left.
+  func moveTab(_ tab: UInt64, onto target: UInt64) {
+    guard tab != target, tabs.contains(where: { $0.id == tab }), let index = tabs.firstIndex(where: { $0.id == target }) else { return }
+    engine.gitMoveTab(tab, to: index)
     reload()
   }
 
@@ -1156,7 +1199,7 @@ final class GitController {
       applyLines(diff.query, rows: rows, mode: mode)
       return
     }
-    guard let key = pageCursor, let change = changes.first(where: { "changes:\($0.group.rawValue):\($0.path)" == key }) else { return }
+    guard let key = pageCursor, let change = changes.first(where: { $0.rowKey == key }) else { return }
     if discard {
       self.discard([change])
     } else if change.group == .staged {
@@ -1212,7 +1255,7 @@ final class GitController {
     case .workingTree:
       var out: [String] = []
       for group in GitChange.Group.allCases where !isGroupFolded("changes:\(group.rawValue)") {
-        for change in changes where change.group == group { out.append("changes:\(group.rawValue):\(change.path)") }
+        for change in changes where change.group == group { out.append(change.rowKey) }
       }
       return out
     case .commit(let oid):
@@ -1270,8 +1313,7 @@ final class GitController {
     switch selection {
     case .workingTree:
       for change in changes {
-        let key = "changes:\(change.group.rawValue):\(change.path)"
-        if unfold { s.unfolded.insert(key) } else { s.unfolded.remove(key) }
+        if unfold { s.unfolded.insert(change.rowKey) } else { s.unfolded.remove(change.rowKey) }
       }
     case .commit(let oid):
       if let commit = commit(oid) {
@@ -1501,6 +1543,12 @@ final class GitController {
       return true
     case "git_toggle_whitespace":
       ignoreWhitespace.toggle()
+      return true
+    case "git_toggle_wrap":
+      // On or off for the diffs as they are shown now; Settings › Git sets Automatic again.
+      let style = app?.preferences.git.diffStyle ?? .auto
+      let shownSideBySide = style == .sideBySide || (style == .auto && autoSideBySide)
+      app?.preferences.git.wrap = wraps(sideBySide: shownSideBySide) ? .off : .on
       return true
     case "git_more_context", "git_less_context", "git_whole_file":
       let current = contextLines ?? app?.preferences.git.diffContext ?? 3

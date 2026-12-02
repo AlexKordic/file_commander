@@ -35,6 +35,7 @@
       "git_unfold_all",
       "git_fold_all",
       "git_toggle_whitespace",
+      "git_toggle_wrap",
       "git_more_context",
       "git_less_context",
       "git_whole_file",

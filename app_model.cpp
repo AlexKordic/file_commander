@@ -84,6 +84,7 @@ const std::vector<AppCommand> kCommands = {
   {"git_unfold_merges", "Unfold All Merges", "View", "git", "git_unfold_merges", "", "", "Shows the commits merges brought in, instead of one row per merge."},
   {"git_diff_style", "Unified or Side by Side", "View", "git", "git_diff_style", "Ctrl+D", "Ctrl+Cmd+D", "Switches the diffs between one column and old beside new."},
   {"git_toggle_whitespace", "Ignore Whitespace", "View", "git", "git_toggle_whitespace", "Ctrl+Shift+W", "Ctrl+Cmd+W", "Hides changes that only alter spaces and tabs."},
+  {"git_toggle_wrap", "Wrap Lines", "View", "git", "git_toggle_wrap", "", "", "Wraps long lines in the diffs, or lets them run on and scroll sideways."},
   {"git_more_context", "More Context", "View", "git", "git_more_context", "Ctrl+=", "Ctrl+Cmd+=", "Shows more unchanged lines around each change."},
   {"git_less_context", "Less Context", "View", "git", "git_less_context", "Ctrl+-", "Ctrl+Cmd+-", "Shows fewer unchanged lines around each change."},
   {"git_whole_file", "Whole File", "View", "git", "git_whole_file", "Ctrl+\\", "Ctrl+Cmd+\\", "Shows the whole file with its changes marked in place."},

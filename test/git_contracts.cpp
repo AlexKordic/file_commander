@@ -469,6 +469,11 @@ void service() {
     auto plain = git.open((world / "plain").native());
     pump(dispatcher, [&] { return git.tab(plain)->state != GitTab::State::Opening; }, "plain never finished");
     require(git.tab(plain)->state == GitTab::State::Failed && git.tab(plain)->kind == ErrorKind::NotRepository, "a plain folder fails in its tab");
+    // A tab dragged onto another takes that one's place: before it from the right, after it from the left.
+    git.move(plain, 0);
+    require(git.tabs().size() == 2 && git.tabs()[0].id == plain && git.tabs()[1].id == tab, "a tab moves before the one it is dropped on");
+    git.move(plain, 1);
+    require(git.tabs()[0].id == tab && git.tabs()[1].id == plain, "and after it when it comes from the left");
     git.close(plain);
     require(git.tabs().size() == 1 && git.active() == tab, "closing activates a neighbour");
     pump(dispatcher, [&] { return git.repository(tab)->status().loaded; }, "status of the open tab");

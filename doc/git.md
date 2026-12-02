@@ -24,7 +24,7 @@ The macOS app has three faces in one window: **Files**, the **Editor** and **Git
 
 ## Open it
 
-**Show Git** (`⇧F10` in the Commander preset, `⌃⌘G` in the Mac preset, or the Git segment of the switch in the toolbar) opens the repository of the focused pane's folder. The same key goes back to where you were. Each repository opens in a tab of its own; **File › Open Repository…**, **Clone…** and **Create Repository…** are there too.
+**Show Git** (`⇧F10` in the Commander preset, `⌃⌘G` in the Mac preset, or the Git segment of the switch in the toolbar) opens the repository of the focused pane's folder. The same key goes back to where you were. Each repository opens in a tab of its own; drag a tab onto another to put it there, and the order is kept for the next launch. **File › Open Repository…**, **Clone…** and **Create Repository…** are there too.
 
 From a file pane, the context menu has **Show in Git**, **File History** and **Blame** for items inside a repository, and **Apply as Patch in Git** for `.patch` and `.diff` files. In the Editor, the **Git** menu has **Blame This File** (at the cursor's line), **History of This File**, **History of This Line** and **Changes in This File** for files you opened from File Commander; they are in the command palette too, under *Git:*. The cursor's line is read from the Editor's status bar, so History of This Line needs the position shown there.
 
@@ -39,6 +39,8 @@ Pages you open on purpose stay as tabs over the detail area: **Blame**, the **me
 Each commit shows the graph, its subject, the labels of the references that point at it, the author and the date; a stash shows as a small label on the commit it was made from. A merge is one row with a triangle: the commits it brought in are folded away until you unfold it (`→`, or its menu); **View › Unfold All Merges** keeps them all open. Select a commit to see its page: the message, the author, the parents, and its files, which unfold to their diffs. Small commits start unfolded. Select two commits to compare their trees (with **Swap**), or more to act on them together.
 
 Diffs are unified, or side by side when the detail area is wide enough; **Unified or Side by Side** (`⌃D`, `⌃⌘D`) chooses, and Settings › Git sets the width for the automatic choice. Staging lines works in the unified view.
+
+By default, long lines wrap in unified diffs and run on in side-by-side ones. Lines that run on scroll sideways: swipe sideways, turn the mouse wheel with Shift, drag the bar that appears at the bottom, or press `←` and `→` in a unified diff that has the keyboard. **View › Wrap Lines** switches wrapping on or off, and Settings › Git › Wrapping sets it back to Automatic. The line numbers stay in place while the text scrolls.
 
 Binary files show a card for each side with **Open** and **Open With…**; pictures are compared side by side, by swiping, by blending, or by their difference.
 
@@ -64,7 +66,7 @@ Matching ignores case unless you type a capital letter. A query that can't be re
 
 ## Staging and committing
 
-The Changes page lists **Working Directory**, **Untracked Files** and **Staged Files**. Each file unfolds to its diff. **Stage** and **Unstage** work on a file, a hunk (the buttons in the diff) or selected lines; `Space` stages or unstages the file under the cursor. **Discard** and **Delete** ask first and keep a copy, so Undo can bring the text back. **Stage by Pattern…** (`+`) and **Unstage by Pattern…** (`-`) take a pattern such as `*.swift`. **Edit Staged Version** on a staged file edits what will be committed without touching the file on disk.
+The Changes page lists **Working Directory**, **Untracked Files** and **Staged Files**. Each file unfolds to its diff; files start folded, and Settings › Git › Files of the Changes page start can unfold them all, or only when the page has a few small changes. A file you fold or unfold stays that way until it moves to another group. **Stage** and **Unstage** work on a file, a hunk (the buttons in the diff) or selected lines; `Space` stages or unstages the file under the cursor. **Discard** and **Delete** ask first and keep a copy, so Undo can bring the text back. **Stage by Pattern…** (`+`) and **Unstage by Pattern…** (`-`) take a pattern such as `*.swift`. **Edit Staged Version** on a staged file edits what will be committed without touching the file on disk.
 
 Write the message in the box at the top; the button commits (`⌘↩`). Its menu has **Amend**, **Commit Without Hooks** and **Amend Without Hooks**; **Commit with Options…** covers signing, a sign-off line, another author or date, an empty commit and pushing afterwards.
 
@@ -174,5 +176,5 @@ Settings › Git holds the app's Git preferences (which `git`, layout, diffs, sa
 
 - On SSH hosts, the host's credentials can't be asked for from the Mac: give the host an SSH key or a credential helper for its remotes.
 - The Editor's Git menu knows only the files opened from File Commander, and follows the cursor's line, not a selection of several lines.
-- Diffs are shown in File Commander's own view; Fresh's syntax colors in diffs come later.
+- Diffs are drawn by File Commander itself, not by Fresh, so they have no syntax colors.
 - Bisect is shown when it is in progress, but not driven.

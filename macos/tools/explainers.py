@@ -724,7 +724,7 @@ E['git_history'] = dict(
     covers={'anchors': ['git.history', 'git.refs', 'git.commit.header', 'git.status.log'],
             'commands': ['git_diff_style', 'git_pin', 'git_unfold_merges', 'git_back', 'git_forward', 'git_go_head', 'git_go_working_tree', 'git_go_parent', 'git_go_child', 'git_go_second_parent',
                          'git_go_reference', 'git_go_commit', 'git_focus_references', 'git_focus_history', 'git_focus_detail',
-                         'git_filter_references', 'git_unfold_all', 'git_fold_all', 'git_toggle_whitespace', 'git_more_context',
+                         'git_filter_references', 'git_unfold_all', 'git_fold_all', 'git_toggle_whitespace', 'git_toggle_wrap', 'git_more_context',
                          'git_less_context', 'git_whole_file', 'git_current_branch_only', 'git_first_parents_only', 'git_show_all_refs',
                          'git_command_log', 'git_copy_hash']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},

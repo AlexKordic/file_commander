@@ -1,13 +1,437 @@
 import AppKit
+import CoreText
 import FCKit
 import SwiftUI
 
-/// A diff drawn natively: the fallback for the inline editor (spec 20.4), and what
-/// the Git view shows until the Fresh pictures are in. Read-only; it draws only
-/// the lines in view, so a long diff costs what is on screen.
-final class GitDiffLinesView: NSView {
-  var lines: [GitDiffLine] = [] { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
+// MARK: - Wrapping and sideways scrolling (spec 8.3)
+
+/// Measures diff text in one font: where long lines break when they wrap, and how wide they are when they don't.
+struct GitTextMetrics {
+  let font: NSFont
+  let charWidth: CGFloat
+  private let fixedPitch: Bool
+
+  init(_ font: NSFont) {
+    self.font = font
+    charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
+    fixedPitch = font.isFixedPitch
+  }
+
+  /// Plain ASCII in a fixed-pitch font is measured by counting; everything else by Core Text.
+  private func counts(_ text: String) -> Bool { fixedPitch && text.utf8.allSatisfy { $0 < 0x80 } }
+
+  /// The UTF-16 offsets where the continuation rows of `text` start, so that each row fits in `width`:
+  /// after a space where the row has one past its indentation, else where the row is full.
+  func breaks(_ text: String, width: CGFloat) -> [Int] {
+    guard width >= charWidth else { return [] }
+    if counts(text) {
+      let units = Array(text.utf16)
+      let columns = max(1, Int((width + 0.01) / charWidth))
+      var out: [Int] = []
+      var start = 0
+      while units.count - start > columns {
+        let limit = start + columns
+        var next = limit
+        if units[limit] == 0x20 {
+          // The row is full exactly at a word's end: the space after it hangs off the row.
+          next = limit + 1
+        } else {
+          var firstText = start
+          while firstText < limit && units[firstText] == 0x20 { firstText += 1 }
+          var b = limit
+          while b > firstText + 1 {
+            if units[b - 1] == 0x20 { next = b; break }
+            b -= 1
+          }
+        }
+        if next < units.count { out.append(next) }
+        start = next
+      }
+      return out
+    }
+    let attributed = NSAttributedString(string: text, attributes: [.font: font])
+    let length = attributed.length
+    let typesetter = CTTypesetterCreateWithAttributedString(attributed)
+    var out: [Int] = []
+    var start = 0
+    while start < length {
+      var count = CTTypesetterSuggestLineBreak(typesetter, start, Double(width))
+      if count <= 0 { count = max(1, CTTypesetterSuggestClusterBreak(typesetter, start, Double(width))) }
+      start += count
+      if start < length { out.append(start) }
+    }
+    return out
+  }
+
+  /// How wide `text` is on one row.
+  func width(_ text: String) -> CGFloat {
+    if counts(text) { return CGFloat(text.utf16.count) * charWidth }
+    return (text as NSString).size(withAttributes: [.font: font]).width
+  }
+}
+
+/// Where a column of text starts in a diff view, and how wide it may be.
+struct GitTextColumn: Equatable {
+  var x: CGFloat
+  var width: CGFloat
+}
+
+/// What both diff views share. An item (a diff line, or a side-by-side row) takes one row, or more when its text wraps.
+/// Without wrapping, the text scrolls sideways under a gutter that stays, with a bar at the bottom of what is visible.
+class GitDiffCanvas: NSView {
   var theme: ThemeStore?
+  /// Long lines wrap onto more rows; else they run on and the text scrolls sideways.
+  var wraps = false {
+    didSet {
+      guard wraps != oldValue else { return }
+      scrollX = 0
+      contentChanged()
+    }
+  }
+
+  // Since macOS 14 a view isn't clipped to its frame unless it asks, and AppKit may hand draw(_:) more than the frame: a commit's page stacks diffs under its message, and an unclipped diff painted over them.
+  override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true }
+  required init?(coder: NSCoder) { super.init(coder: coder); clipsToBounds = true }
+
+  override var isFlipped: Bool { true }
+
+  var font: NSFont { theme?.nsFont("git.diff.text") ?? .monospacedSystemFont(ofSize: 12, weight: .regular) }
+  var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) + 3 }
+
+  // MARK: What a view says about its content
+
+  /// How many items there are.
+  var itemCount: Int { 0 }
+  /// The text of an item in each text column (nil where a column has none); empty for items that never wrap, such as hunk headers.
+  func columnTexts(_ item: Int) -> [String?] { [] }
+  /// The text columns at this view width.
+  func textColumns(width: CGFloat, metrics: GitTextMetrics) -> [GitTextColumn] { [] }
+
+  /// Called by a view when its items change.
+  func contentChanged() {
+    generation &+= 1
+    layouts.removeAll()
+    widest = nil
+    scrollX = min(scrollX, maxScrollX)
+    invalidateIntrinsicContentSize()
+    needsDisplay = true
+  }
+
+  // MARK: Rows
+
+  struct Layout {
+    /// The first row of each item, then the number of rows: item i takes rows rowStart[i]..<rowStart[i + 1].
+    var rowStart: [Int]
+    /// For items that wrap, the break offsets of each text column.
+    var breaks: [Int: [[Int]]]
+    var rows: Int { rowStart.last ?? 0 }
+  }
+
+  private struct LayoutKey: Equatable {
+    var width: CGFloat, font: String, size: CGFloat, wraps: Bool, generation: Int
+  }
+
+  private var generation = 0
+  // A few widths are kept, since SwiftUI asks for more than one while it lays out a page.
+  private var layouts: [(key: LayoutKey, layout: Layout)] = []
+
+  func layout(width: CGFloat) -> Layout {
+    let font = self.font
+    let key = LayoutKey(width: width, font: font.fontName, size: font.pointSize, wraps: wraps, generation: generation)
+    if let hit = layouts.first(where: { $0.key == key }) { return hit.layout }
+    let metrics = GitTextMetrics(font)
+    let columns = textColumns(width: width, metrics: metrics)
+    let wrapping = wraps && !columns.isEmpty && columns.allSatisfy { $0.width >= metrics.charWidth * 4 }
+    var rowStart: [Int] = []
+    rowStart.reserveCapacity(itemCount + 1)
+    var breaks: [Int: [[Int]]] = [:]
+    var row = 0
+    for item in 0..<itemCount {
+      rowStart.append(row)
+      var rows = 1
+      if wrapping {
+        let texts = columnTexts(item)
+        let found = texts.indices.map { i in i < columns.count ? texts[i].map { metrics.breaks($0, width: columns[i].width) } ?? [] : [] }
+        let most = found.map(\.count).max() ?? 0
+        if most > 0 {
+          breaks[item] = found
+          rows += most
+        }
+      }
+      row += rows
+    }
+    rowStart.append(row)
+    let layout = Layout(rowStart: rowStart, breaks: breaks)
+    layouts.insert((key, layout), at: 0)
+    if layouts.count > 3 { layouts.removeLast() }
+    return layout
+  }
+
+  var currentLayout: Layout { layout(width: bounds.width) }
+
+  func height(forWidth width: CGFloat) -> CGFloat { CGFloat(layout(width: width).rows) * lineHeight }
+
+  override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: height(forWidth: bounds.width)) }
+
+  /// The item drawn at this height, if any.
+  func item(atY y: CGFloat) -> Int? {
+    guard y >= 0, itemCount > 0 else { return nil }
+    let starts = currentLayout.rowStart
+    let row = Int(y / lineHeight)
+    guard row < starts[starts.count - 1] else { return nil }
+    var lo = 0, hi = starts.count - 1
+    while lo + 1 < hi {
+      let mid = (lo + hi) / 2
+      if starts[mid] <= row { lo = mid } else { hi = mid }
+    }
+    return lo
+  }
+
+  /// Where an item is drawn, across the whole width.
+  func rect(of item: Int) -> NSRect {
+    let starts = currentLayout.rowStart
+    guard item >= 0, item + 1 < starts.count else { return .zero }
+    return NSRect(x: 0, y: CGFloat(starts[item]) * lineHeight, width: bounds.width, height: CGFloat(starts[item + 1] - starts[item]) * lineHeight)
+  }
+
+  /// The items that touch a rectangle.
+  func items(in rect: NSRect) -> Range<Int> {
+    guard let first = item(atY: max(0, rect.minY)) else { return 0..<0 }
+    let last = item(atY: rect.maxY - 0.5) ?? itemCount - 1
+    return first..<max(first, last) + 1
+  }
+
+  /// Scrolls the page so an item, and `extraRows` rows below it, are visible.
+  func reveal(_ item: Int, extraRows: Int = 0) {
+    guard item >= 0, item < itemCount else { return }
+    let r = rect(of: item)
+    scrollToVisible(NSRect(x: 0, y: r.minY, width: 1, height: r.height + CGFloat(extraRows) * lineHeight))
+  }
+
+  /// Draws `text` from `x`, broken at `breaks`, one piece per row from `y`, clipped to `clip`.
+  func drawText(_ text: String, breaks: [Int], x: CGFloat, y: CGFloat, clip: NSRect, attributes: [NSAttributedString.Key: Any]) {
+    NSGraphicsContext.saveGraphicsState()
+    NSBezierPath.clip(clip)
+    if breaks.isEmpty {
+      (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
+    } else {
+      let string = text as NSString
+      let starts = [0] + breaks
+      for (row, start) in starts.enumerated() {
+        let end = row + 1 < starts.count ? starts[row + 1] : string.length
+        string.substring(with: NSRange(location: start, length: end - start))
+          .draw(at: NSPoint(x: x, y: y + CGFloat(row) * lineHeight), withAttributes: attributes)
+      }
+    }
+    NSGraphicsContext.restoreGraphicsState()
+  }
+
+  // MARK: Sideways
+
+  /// How far the text is scrolled sideways.
+  private(set) var scrollX: CGFloat = 0
+  private var widest: (key: String, width: CGFloat)?
+
+  /// How far the text can scroll sideways: the widest text past its column, when lines don't wrap.
+  var maxScrollX: CGFloat {
+    guard !wraps, itemCount > 0 else { return 0 }
+    let metrics = GitTextMetrics(font)
+    guard let column = textColumns(width: bounds.width, metrics: metrics).map(\.width).min(), column > 0 else { return 0 }
+    return max(0, widestText(metrics) + metrics.charWidth - column)
+  }
+
+  private func widestText(_ metrics: GitTextMetrics) -> CGFloat {
+    let key = "\(generation) \(metrics.font.fontName) \(metrics.font.pointSize)"
+    if let widest, widest.key == key { return widest.width }
+    var most: CGFloat = 0
+    for item in 0..<itemCount {
+      for case let text? in columnTexts(item) { most = max(most, metrics.width(text)) }
+    }
+    widest = (key, most)
+    return most
+  }
+
+  func scrollSideways(to x: CGFloat) {
+    let clamped = min(max(0, x), maxScrollX)
+    guard clamped != scrollX else { return }
+    scrollX = clamped
+    needsDisplay = true
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    super.setFrameSize(newSize)
+    if scrollX > 0 { scrollSideways(to: scrollX) }
+  }
+
+  private enum Axis { case sideways, vertical }
+  private var axis: Axis?
+
+  /// A swipe or wheel turn that is mostly sideways scrolls the text; the rest goes on to the page.
+  override func scrollWheel(with event: NSEvent) {
+    if event.phase == .began || event.phase == .mayBegin || (event.phase.isEmpty && event.momentumPhase.isEmpty) { axis = nil }
+    if axis == nil, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
+      axis = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY) && maxScrollX > 0 ? .sideways : .vertical
+    }
+    guard axis == .sideways else { super.scrollWheel(with: event); return }
+    let step = event.hasPreciseScrollingDeltas ? 1 : GitTextMetrics(font).charWidth * 3
+    scrollSideways(to: scrollX - event.scrollingDeltaX * step)
+    showBar()
+  }
+
+  // MARK: The sideways bar
+
+  private var barUntil = Date.distantPast
+  private var barGrab: CGFloat?
+  private var barDrawn: NSRect?
+  private var pointerInside = false
+  private var hoverArea: NSTrackingArea?
+  private var barHides = 0
+
+  private var barVisible: Bool {
+    guard maxScrollX > 0 else { return false }
+    return barGrab != nil || Date() < barUntil || (pointerInside && NSScroller.preferredScrollerStyle == .legacy)
+  }
+
+  /// The bar's track, along the bottom of the visible part of the view, under the text columns.
+  private func barTrack() -> NSRect? {
+    guard !wraps else { return nil }
+    let visible = visibleRect
+    guard !visible.isEmpty, let first = textColumns(width: bounds.width, metrics: GitTextMetrics(font)).first else { return nil }
+    return NSRect(x: first.x, y: visible.maxY - 10, width: max(0, bounds.width - first.x - 6), height: 8)
+  }
+
+  private func barKnob(in track: NSRect) -> NSRect {
+    let most = maxScrollX
+    let column = textColumns(width: bounds.width, metrics: GitTextMetrics(font)).first?.width ?? track.width
+    let width = min(track.width, max(30, track.width * column / (column + most)))
+    let x = track.minX + (track.width - width) * (most > 0 ? scrollX / most : 0)
+    return NSRect(x: x, y: track.minY + 1, width: width, height: track.height - 2)
+  }
+
+  /// Draws the bar last, over the text, when it is shown.
+  func drawBar() {
+    guard barVisible, let track = barTrack() else { barDrawn = nil; return }
+    if NSScroller.preferredScrollerStyle == .legacy {
+      NSColor.secondaryLabelColor.withAlphaComponent(0.1).setFill()
+      NSBezierPath(roundedRect: track, xRadius: 4, yRadius: 4).fill()
+    }
+    let knob = barKnob(in: track)
+    NSColor.secondaryLabelColor.withAlphaComponent(barGrab != nil ? 0.75 : 0.5).setFill()
+    NSBezierPath(roundedRect: knob, xRadius: knob.height / 2, yRadius: knob.height / 2).fill()
+    barDrawn = track
+  }
+
+  private func redrawBar() {
+    if let barDrawn { setNeedsDisplay(barDrawn.insetBy(dx: -2, dy: -2)) }
+    if let track = barTrack() { setNeedsDisplay(track.insetBy(dx: -2, dy: -2)) }
+  }
+
+  /// Shows the bar for a moment, as overlay scroll bars do.
+  func showBar() {
+    guard maxScrollX > 0 else { return }
+    barUntil = Date().addingTimeInterval(1.2)
+    redrawBar()
+    barHides &+= 1
+    let token = barHides
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { [weak self] in
+      guard let self, self.barHides == token else { return }
+      self.redrawBar()
+    }
+  }
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let hoverArea { removeTrackingArea(hoverArea) }
+    let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
+    addTrackingArea(area)
+    hoverArea = area
+  }
+
+  override func mouseEntered(with event: NSEvent) {
+    pointerInside = true
+    showBar()
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    // Near the bottom of what is visible, the bar shows so it can be grabbed.
+    let point = convert(event.locationInWindow, from: nil)
+    if point.y > visibleRect.maxY - 28 { showBar() }
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    pointerInside = false
+    redrawBar()
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: nil)
+    if let clip = enclosingScrollView?.contentView {
+      NotificationCenter.default.addObserver(self, selector: #selector(pageScrolled), name: NSView.boundsDidChangeNotification, object: clip)
+    }
+  }
+
+  /// The page scrolled: the bar moves with the bottom of what is visible.
+  @objc private func pageScrolled() {
+    if barDrawn != nil || barVisible { redrawBar() }
+  }
+
+  /// A press on the bar: drags the knob, or moves it to the press. True when the bar took it.
+  func barMouseDown(_ event: NSEvent) -> Bool {
+    guard barVisible, let track = barTrack() else { return false }
+    let point = convert(event.locationInWindow, from: nil)
+    guard track.insetBy(dx: 0, dy: -3).contains(point) else { return false }
+    let knob = barKnob(in: track)
+    if point.x >= knob.minX && point.x <= knob.maxX {
+      barGrab = point.x - knob.minX
+    } else {
+      barGrab = knob.width / 2
+      moveKnob(to: point.x, track: track)
+    }
+    redrawBar()
+    return true
+  }
+
+  /// A drag that started on the bar. True when it did.
+  func barMouseDragged(_ event: NSEvent) -> Bool {
+    guard barGrab != nil, let track = barTrack() else { return false }
+    moveKnob(to: convert(event.locationInWindow, from: nil).x, track: track)
+    return true
+  }
+
+  private func moveKnob(to x: CGFloat, track: NSRect) {
+    guard let grab = barGrab else { return }
+    let knob = barKnob(in: track)
+    let room = track.width - knob.width
+    guard room > 0 else { return }
+    scrollSideways(to: (x - grab - track.minX) / room * maxScrollX)
+    showBar()
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    if barGrab != nil {
+      barGrab = nil
+      showBar()
+    } else {
+      super.mouseUp(with: event)
+    }
+  }
+}
+
+// MARK: - Unified
+
+/// A diff drawn natively, line by line: what the Git view shows for every diff, by the user's choice of 2026-12-02 over Fresh
+/// pictures (spec 20.4). Read-only; it draws only the lines in view, so a long diff costs what is on screen.
+final class GitDiffLinesView: GitDiffCanvas {
+  var lines: [GitDiffLine] = [] {
+    didSet {
+      shown = lines.map { $0.kind == .hunkHeader ? $0.text : GitDiffLinesView.visible($0.text) }
+      gutterDigits = max(3, String(lines.reduce(0) { max($0, $1.oldLine, $1.newLine) }).count)
+      if let cursor = cursorLine, cursor >= lines.count { cursorLine = lines.isEmpty ? nil : lines.count - 1 }
+      anchorLine = nil
+      contentChanged()
+    }
+  }
   /// The line under the cursor, for Open in Editor (F4) and the hunk commands.
   var cursorLine: Int? { didSet { needsDisplay = true } }
   var onCursor: ((Int) -> Void)?
@@ -22,10 +446,9 @@ final class GitDiffLinesView: NSView {
   var anchorLine: Int? { didSet { needsDisplay = true } }
   weak var controller: GitController?
   private var actionRects: [(row: Int, action: Int, rect: NSRect)] = []
-
-  // Since macOS 14 a view isn't clipped to its frame unless it asks, and AppKit may hand draw(_:) more than the frame: a commit's page stacks diffs under its message, and an unclipped diff painted over them.
-  override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true }
-  required init?(coder: NSCoder) { super.init(coder: coder); clipsToBounds = true }
+  /// Each line's text as drawn: tabs expanded, hidden characters made visible.
+  private var shown: [String] = []
+  private var gutterDigits = 3
 
   /// The rows the stage and discard commands act on: the chosen lines, else the hunk under the cursor.
   func rows() -> [Int]? {
@@ -51,33 +474,31 @@ final class GitDiffLinesView: NSView {
     return true
   }
 
-  override var isFlipped: Bool { true }
   override var acceptsFirstResponder: Bool { true }
 
-  var font: NSFont { theme?.nsFont("git.diff.text") ?? .monospacedSystemFont(ofSize: 12, weight: .regular) }
-  var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) + 3 }
-  static func height(lines: Int, font: NSFont) -> CGFloat { CGFloat(lines) * (ceil(font.ascender - font.descender + font.leading) + 3) }
+  override var itemCount: Int { lines.count }
+  override func columnTexts(_ item: Int) -> [String?] { lines[item].kind == .hunkHeader ? [] : [shown[item]] }
 
-  override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(lines.count) * lineHeight) }
+  private func numberWidth(_ metrics: GitTextMetrics) -> CGFloat { CGFloat(gutterDigits) * metrics.charWidth + 8 }
+  private func gutter(_ metrics: GitTextMetrics) -> CGFloat { numberWidth(metrics) * 2 + metrics.charWidth * 2 }
 
-  private var gutterDigits: Int {
-    let maxLine = lines.reduce(0) { max($0, $1.oldLine, $1.newLine) }
-    return max(3, String(maxLine).count)
+  override func textColumns(width: CGFloat, metrics: GitTextMetrics) -> [GitTextColumn] {
+    let x = gutter(metrics)
+    return [GitTextColumn(x: x, width: max(0, width - x - 8))]
   }
 
   override func draw(_ dirtyRect: NSRect) {
     let dirtyRect = dirtyRect.intersection(bounds)
     guard !dirtyRect.isEmpty else { return }
-    let font = self.font
+    let metrics = GitTextMetrics(font)
+    let font = metrics.font
     let height = lineHeight
-    let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-    let numberWidth = CGFloat(gutterDigits) * charWidth + 8
-    let gutter = numberWidth * 2 + charWidth * 2
+    let numberWidth = numberWidth(metrics)
+    let gutter = gutter(metrics)
     (theme?.nsColor("editor.background") ?? .textBackgroundColor).setFill()
     dirtyRect.fill()
-    let first = max(0, Int(dirtyRect.minY / height))
-    let last = min(lines.count, Int(dirtyRect.maxY / height) + 1)
-    guard first < last else { return }
+    let layout = currentLayout
+    let range = items(in: dirtyRect)
     let textColor = theme?.nsColor("git.diff.text") ?? .labelColor
     let numberColor = theme?.nsColor("git.diff.line_number") ?? .tertiaryLabelColor
     let added = theme?.nsColor("git.diff.added.line") ?? NSColor.systemGreen.withAlphaComponent(0.12)
@@ -89,12 +510,13 @@ final class GitDiffLinesView: NSView {
       guard let cursor = cursorLine, let anchor = anchorLine else { return nil }
       return min(anchor, cursor)...max(anchor, cursor)
     }()
-    actionRects.removeAll { $0.row >= first && $0.row < last }
+    actionRects.removeAll { range.contains($0.row) }
     let actionFont = NSFont.systemFont(ofSize: max(10, font.pointSize - 1), weight: .medium)
-    for index in first..<last {
+    for index in range {
       let line = lines[index]
-      let y = CGFloat(index) * height
-      let rect = NSRect(x: 0, y: y, width: bounds.width, height: height)
+      let rect = NSRect(x: 0, y: CGFloat(layout.rowStart[index]) * height, width: bounds.width,
+                        height: CGFloat(layout.rowStart[index + 1] - layout.rowStart[index]) * height)
+      let y = rect.minY
       switch line.kind {
       case .added: added.setFill(); rect.fill()
       case .removed: removed.setFill(); rect.fill()
@@ -110,8 +532,7 @@ final class GitDiffLinesView: NSView {
       }
       let baseline = y + 1.5
       if line.kind == .hunkHeader {
-        (line.text as NSString).draw(at: NSPoint(x: 8, y: baseline), withAttributes: [.font: font, .foregroundColor: gap])
-        // The hunk's buttons at the right end of its header line (spec 7.3).
+        // The hunk's buttons at the right end of its header line (spec 7.3); the header's text stops before them.
         var right = bounds.width - 10
         for (actionIndex, title) in hunkActions.enumerated().reversed() {
           let label = chosen != nil && cursorLine.map({ lines[$0].hunk == line.hunk }) == true
@@ -125,6 +546,8 @@ final class GitDiffLinesView: NSView {
           actionRects.append((index, actionIndex, box))
           right = box.minX - 6
         }
+        drawText(line.text, breaks: [], x: 8, y: baseline, clip: NSRect(x: 0, y: y, width: max(0, right - 4), height: height),
+                 attributes: [.font: font, .foregroundColor: gap])
         continue
       }
       if line.oldLine > 0 {
@@ -146,10 +569,11 @@ final class GitDiffLinesView: NSView {
       }
       (marker as NSString).draw(at: NSPoint(x: numberWidth * 2 + 2, y: baseline), withAttributes: [.font: font, .foregroundColor: numberColor])
       // Invisible and direction-changing characters are shown, never hidden (spec 8.3).
-      let text = GitDiffLinesView.visible(line.text)
-      (text as NSString).draw(at: NSPoint(x: gutter, y: baseline),
-                              withAttributes: [.font: font, .foregroundColor: line.kind == .noNewline ? gap : textColor])
+      drawText(shown[index], breaks: layout.breaks[index]?.first ?? [], x: gutter - scrollX, y: baseline,
+               clip: NSRect(x: gutter, y: y, width: max(0, bounds.width - gutter), height: rect.height),
+               attributes: [.font: font, .foregroundColor: line.kind == .noNewline ? gap : textColor])
     }
+    drawBar()
   }
 
   /// Tabs expanded, and characters that would hide text drawn as marks.
@@ -174,12 +598,10 @@ final class GitDiffLinesView: NSView {
     return out
   }
 
-  private func lineIndex(at point: NSPoint) -> Int? {
-    let index = Int(point.y / lineHeight)
-    return lines.indices.contains(index) ? index : nil
-  }
+  private func lineIndex(at point: NSPoint) -> Int? { item(atY: point.y) }
 
   override func mouseDown(with event: NSEvent) {
+    if barMouseDown(event) { return }
     window?.makeFirstResponder(self)
     let point = convert(event.locationInWindow, from: nil)
     if let hit = actionRects.first(where: { $0.rect.contains(point) }) {
@@ -203,6 +625,7 @@ final class GitDiffLinesView: NSView {
   }
 
   override func mouseDragged(with event: NSEvent) {
+    if barMouseDragged(event) { return }
     guard let index = lineIndex(at: convert(event.locationInWindow, from: nil)), index != cursorLine else { return }
     if anchorLine == nil { anchorLine = cursorLine }
     cursorLine = index
@@ -246,6 +669,7 @@ final class GitDiffLinesView: NSView {
 
   override func keyDown(with event: NSEvent) {
     let extend = event.modifierFlags.contains(.shift)
+    let plain = event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
     switch event.keyCode {
     case 125, 126:  // Down, Up
       if extend { if anchorLine == nil { anchorLine = cursorLine } } else { anchorLine = nil }
@@ -256,7 +680,10 @@ final class GitDiffLinesView: NSView {
         return
       }
       cursorLine = next
-      if let line = cursorLine { onCursor?(line); scrollToVisible(NSRect(x: 0, y: CGFloat(line) * lineHeight, width: 1, height: lineHeight)) }
+      if let line = cursorLine { onCursor?(line); reveal(line) }
+    case 123 where plain && maxScrollX > 0, 124 where plain && maxScrollX > 0:  // Left, Right: the text sideways, when lines don't wrap
+      scrollSideways(to: scrollX + (event.keyCode == 124 ? 8 : -8) * GitTextMetrics(font).charWidth)
+      showBar()
     case 53:  // Esc: back to the file's row
       anchorLine = nil
       controller?.leaveDiff(down: nil)
@@ -272,10 +699,11 @@ final class GitDiffLinesView: NSView {
   }
 }
 
-/// The diff lines in SwiftUI, as tall as they are.
+/// The diff lines in SwiftUI, as tall as they are at the width they get.
 struct GitDiffLines: NSViewRepresentable {
   let lines: [GitDiffLine]
   let theme: ThemeStore
+  var wraps = false
   var query = GitDiffQuery()
   var controller: GitController?
   var focusKey: String?
@@ -290,11 +718,8 @@ struct GitDiffLines: NSViewRepresentable {
 
   func updateNSView(_ view: GitDiffLinesView, context: Context) {
     view.theme = theme
-    if view.lines != lines {
-      view.lines = lines
-      if let cursor = view.cursorLine, cursor >= lines.count { view.cursorLine = lines.isEmpty ? nil : lines.count - 1 }
-      view.anchorLine = nil
-    }
+    if view.lines != lines { view.lines = lines }
+    if view.wraps != wraps { view.wraps = wraps }
     view.query = query
     view.controller = controller
     view.onCursor = { index in if lines.indices.contains(index) { onCursor?(lines[index]) } }
@@ -313,16 +738,18 @@ struct GitDiffLines: NSViewRepresentable {
       DispatchQueue.main.async {
         view.window?.makeFirstResponder(view)
         if view.cursorLine == nil, let first = lines.firstIndex(where: { $0.kind == .added || $0.kind == .removed }) { view.cursorLine = first }
-        if let cursor = view.cursorLine {
-          view.scrollToVisible(NSRect(x: 0, y: CGFloat(cursor) * view.lineHeight, width: 1, height: view.lineHeight * 3))
-        }
+        if let cursor = view.cursorLine { view.reveal(cursor, extraRows: 2) }
       }
     }
     view.needsDisplay = true
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: GitDiffLinesView, context: Context) -> CGSize? {
-    CGSize(width: proposal.width ?? 400, height: GitDiffLinesView.height(lines: lines.count, font: nsView.font))
+    // The height depends on the width once lines wrap, so it is measured with this diff's lines and wrapping.
+    if nsView.lines != lines { nsView.lines = lines }
+    if nsView.wraps != wraps { nsView.wraps = wraps }
+    let width = proposal.width ?? 400
+    return CGSize(width: width, height: nsView.height(forWidth: width))
   }
 }
 
@@ -362,32 +789,42 @@ struct GitSideRow: Equatable {
 }
 
 /// Old on the left, new on the right, aligned line for line with filler where one side has more (spec 8.1).
-final class GitSideBySideView: NSView {
-  var theme: ThemeStore?
-  var rows: [GitSideRow] = [] { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
+/// A row that wraps is as tall as its taller side; without wrapping both sides scroll sideways together.
+final class GitSideBySideView: GitDiffCanvas {
+  var rows: [GitSideRow] = [] {
+    didSet {
+      shown = rows.map { [$0.left.map { GitDiffLinesView.visible($0.text) }, $0.right.map { GitDiffLinesView.visible($0.text) }] }
+      digits = max(3, String(rows.compactMap { max($0.left?.oldLine ?? 0, $0.right?.newLine ?? 0) }.max() ?? 0).count)
+      contentChanged()
+    }
+  }
+  /// The unified lines the rows were made from.
+  var lines: [GitDiffLine] = []
   var onOpenInEditor: ((GitDiffLine) -> Void)?
+  private var shown: [[String?]] = []
+  private var digits = 3
 
-  // Clipped to its frame, as GitDiffLinesView is.
-  override init(frame: NSRect) { super.init(frame: frame); clipsToBounds = true }
-  required init?(coder: NSCoder) { super.init(coder: coder); clipsToBounds = true }
+  override var itemCount: Int { rows.count }
+  override func columnTexts(_ item: Int) -> [String?] { rows[item].header != nil ? [] : shown[item] }
 
-  override var isFlipped: Bool { true }
-  var font: NSFont { theme?.nsFont("git.diff.text") ?? .monospacedSystemFont(ofSize: 12, weight: .regular) }
-  var lineHeight: CGFloat { ceil(font.ascender - font.descender + font.leading) + 3 }
-  override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: CGFloat(rows.count) * lineHeight) }
+  private func numberWidth(_ metrics: GitTextMetrics) -> CGFloat { CGFloat(digits) * metrics.charWidth + 10 }
+
+  override func textColumns(width: CGFloat, metrics: GitTextMetrics) -> [GitTextColumn] {
+    let half = width / 2, number = numberWidth(metrics)
+    return (0..<2).map { GitTextColumn(x: CGFloat($0) * half + number + 4, width: max(0, half - number - 8)) }
+  }
 
   override func draw(_ dirtyRect: NSRect) {
     let dirtyRect = dirtyRect.intersection(bounds)
     guard !dirtyRect.isEmpty else { return }
-    let font = self.font
+    let metrics = GitTextMetrics(font)
+    let font = metrics.font
     let height = lineHeight
     (theme?.nsColor("editor.background") ?? .textBackgroundColor).setFill()
     dirtyRect.fill()
-    let first = max(0, Int(dirtyRect.minY / height)), last = min(rows.count, Int(dirtyRect.maxY / height) + 1)
-    guard first < last else { return }
-    let charWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
-    let digits = max(3, String(rows.compactMap { max($0.left?.oldLine ?? 0, $0.right?.newLine ?? 0) }.max() ?? 0).count)
-    let numberWidth = CGFloat(digits) * charWidth + 10
+    let layout = currentLayout
+    let numberWidth = numberWidth(metrics)
+    let columns = textColumns(width: bounds.width, metrics: metrics)
     let half = bounds.width / 2
     let textColor = theme?.nsColor("git.diff.text") ?? .labelColor
     let numberColor = theme?.nsColor("git.diff.line_number") ?? .tertiaryLabelColor
@@ -396,21 +833,21 @@ final class GitSideBySideView: NSView {
     let hunk = theme?.nsColor("git.diff.hunk") ?? NSColor.systemBlue.withAlphaComponent(0.08)
     let gap = theme?.nsColor("git.diff.gap") ?? .secondaryLabelColor
     let filler = NSColor.secondaryLabelColor.withAlphaComponent(0.06)
-    let style = NSMutableParagraphStyle()
-    style.lineBreakMode = .byClipping
-    for index in first..<last {
+    for index in items(in: dirtyRect) {
       let row = rows[index]
-      let y = CGFloat(index) * height
+      let y = CGFloat(layout.rowStart[index]) * height
+      let rowHeight = CGFloat(layout.rowStart[index + 1] - layout.rowStart[index]) * height
       if let header = row.header {
         hunk.setFill()
-        NSRect(x: 0, y: y, width: bounds.width, height: height).fill()
-        (header as NSString).draw(at: NSPoint(x: 8, y: y + 1.5), withAttributes: [.font: font, .foregroundColor: gap])
+        NSRect(x: 0, y: y, width: bounds.width, height: rowHeight).fill()
+        drawText(header, breaks: [], x: 8, y: y + 1.5, clip: NSRect(x: 0, y: y, width: bounds.width, height: rowHeight),
+                 attributes: [.font: font, .foregroundColor: gap])
         continue
       }
       for (side, line) in [(0, row.left), (1, row.right)] {
         let x = CGFloat(side) * half
-        let cell = NSRect(x: x, y: y, width: half, height: height)
-        guard let line else {
+        let cell = NSRect(x: x, y: y, width: half, height: rowHeight)
+        guard let line, let text = shown[index][side] else {
           filler.setFill()
           cell.fill()
           continue
@@ -423,27 +860,37 @@ final class GitSideBySideView: NSView {
           let w = s.size(withAttributes: [.font: font]).width
           s.draw(at: NSPoint(x: x + numberWidth - w - 4, y: y + 1.5), withAttributes: [.font: font, .foregroundColor: numberColor])
         }
-        (line.text as NSString).draw(in: NSRect(x: x + numberWidth + 4, y: y + 1.5, width: half - numberWidth - 8, height: height),
-                                     withAttributes: [.font: font, .foregroundColor: textColor, .paragraphStyle: style])
+        let column = columns[side]
+        let breaks = layout.breaks[index].flatMap { side < $0.count ? $0[side] : nil } ?? []
+        drawText(text, breaks: breaks, x: column.x - scrollX, y: y + 1.5,
+                 clip: NSRect(x: column.x, y: y, width: column.width, height: rowHeight),
+                 attributes: [.font: font, .foregroundColor: textColor])
       }
       NSColor.separatorColor.setFill()
-      NSRect(x: half - 0.5, y: y, width: 1, height: height).fill()
+      NSRect(x: half - 0.5, y: y, width: 1, height: rowHeight).fill()
     }
+    drawBar()
   }
 
   override func mouseDown(with event: NSEvent) {
+    if barMouseDown(event) { return }
     guard event.clickCount == 2 else { return }
     let point = convert(event.locationInWindow, from: nil)
-    let index = Int(point.y / lineHeight)
-    guard rows.indices.contains(index) else { return }
+    guard let index = item(atY: point.y) else { return }
     let row = rows[index]
     if let line = point.x >= bounds.width / 2 ? row.right ?? row.left : row.left ?? row.right { onOpenInEditor?(line) }
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    if barMouseDragged(event) { return }
+    super.mouseDragged(with: event)
   }
 }
 
 struct GitSideBySideLines: NSViewRepresentable {
   let lines: [GitDiffLine]
   let theme: ThemeStore
+  var wraps = false
   var onOpenInEditor: ((GitDiffLine) -> Void)?
 
   func makeNSView(context: Context) -> GitSideBySideView {
@@ -452,15 +899,24 @@ struct GitSideBySideLines: NSViewRepresentable {
     return view
   }
 
+  private func load(_ view: GitSideBySideView) {
+    if view.lines != lines {
+      view.lines = lines
+      view.rows = GitSideRow.rows(lines)
+    }
+    if view.wraps != wraps { view.wraps = wraps }
+  }
+
   func updateNSView(_ view: GitSideBySideView, context: Context) {
     view.theme = theme
-    let rows = GitSideRow.rows(lines)
-    if view.rows != rows { view.rows = rows }
+    load(view)
     view.onOpenInEditor = onOpenInEditor
     view.needsDisplay = true
   }
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: GitSideBySideView, context: Context) -> CGSize? {
-    CGSize(width: proposal.width ?? 600, height: CGFloat(GitSideRow.rows(lines).count) * nsView.lineHeight)
+    load(nsView)
+    let width = proposal.width ?? 600
+    return CGSize(width: width, height: nsView.height(forWidth: width))
   }
 }

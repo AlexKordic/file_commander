@@ -55,6 +55,7 @@ struct GitSettings: View {
         Picker("Files of the Changes page start", selection: $app.preferences.git.unfoldChanges) {
           ForEach(GitPreferences.Unfold.allCases) { Text($0 == .never ? "Folded" : $0 == .always ? "Unfolded" : "Unfolded When Few").tag($0) }
         }
+        .onChange(of: app.preferences.git.unfoldChanges) { app.git.changesRuleChanged() }
         Picker("Files of a commit start", selection: $app.preferences.git.unfoldCommitFiles) {
           ForEach(GitPreferences.Unfold.allCases) { Text($0 == .never ? "Folded" : $0 == .always ? "Unfolded" : "Unfolded When Few").tag($0) }
         }

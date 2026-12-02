@@ -150,6 +150,14 @@ struct GitTabButton: View {
   let active: Bool
   @Environment(AppController.self) private var app
   @State private var hovering = false
+  @State private var dropTarget = false
+
+  /// What a dragged tab carries: its id, marked so that other dragged text isn't taken for a tab.
+  static func payload(_ id: UInt64) -> String { "file-commander-git-tab:\(id)" }
+  static func tab(in payload: String) -> UInt64? {
+    let prefix = "file-commander-git-tab:"
+    return payload.hasPrefix(prefix) ? UInt64(payload.dropFirst(prefix.count)) : nil
+  }
 
   var body: some View {
     HStack(spacing: 5) {
@@ -174,8 +182,18 @@ struct GitTabButton: View {
     .padding(.horizontal, 10).padding(.vertical, 4)
     .background(active ? Color.accentColor.opacity(0.18) : (hovering ? Color.secondary.opacity(0.08) : .clear),
                 in: RoundedRectangle(cornerRadius: 6))
+    .overlay {
+      if dropTarget { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 2) }
+    }
     .contentShape(Rectangle())
     .onTapGesture { app.git.activate(tab.id) }
+    // Drag a tab onto another to put it there.
+    .draggable(GitTabButton.payload(tab.id))
+    .dropDestination(for: String.self) { items, _ in
+      guard let moved = items.first.flatMap(GitTabButton.tab(in:)), moved != tab.id else { return false }
+      app.git.moveTab(moved, onto: tab.id)
+      return true
+    } isTargeted: { dropTarget = $0 }
     .onHover { hovering = $0 }
     .help([tab.path, tab.branch.isEmpty ? nil : "on \(tab.branch)"].compactMap { $0 }.joined(separator: "\n"))
     .contextMenu {

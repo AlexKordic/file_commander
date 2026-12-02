@@ -379,7 +379,7 @@ extension GitController {
     case .changes:
       // The working tree's page with the file's change unfolded.
       select(.workingTree)
-      for change in changes where change.path == relative { setUnfolded("changes:\(change.group.rawValue):\(change.path)", true) }
+      for change in changes where change.path == relative { setUnfolded(change.rowKey, true) }
       if !changes.contains(where: { $0.path == relative }) { app?.flash("\(relative) has no changes") }
     }
   }
@@ -584,7 +584,7 @@ extension GitController {
   /// ⌥Return on a file row: pin what the cursor is on.
   func pinCursorFile() {
     guard let key = pageCursor else { return }
-    if key.hasPrefix("changes:"), let change = changes.first(where: { "changes:\($0.group.rawValue):\($0.path)" == key }) {
+    if key.hasPrefix("changes:"), let change = changes.first(where: { $0.rowKey == key }) {
       pin(changeQuery(change))
     } else if case .commit(let oid) = selection, let commit = commit(oid), let file = commit.files.first(where: { key == "commit:\(oid):\($0.path)" }) {
       pin(commitQuery(commit, file))
