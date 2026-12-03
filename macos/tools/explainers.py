@@ -10,6 +10,9 @@ import re
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parents[1] / 'Sources/FileCommander/Explainers'
+# Regression checks written like lessons but kept out of the app's list and of recordings; the app runs one by its path
+# (--run-explainer macos/checks/ID.json).
+CHECKS_OUT = Path(__file__).resolve().parents[1] / 'checks'
 
 # Spoken explanations can differ from short on-screen captions. The remaining
 # captions use their title and explanatory subtitle as the authored first draft.
@@ -22,7 +25,6 @@ NARRATION = {
     'navigate.and-the-other-way': 'The same command works in either direction, so you can arrange a source and destination quickly.',
     'navigate.folders-keep-themselves-up-to-date': 'File Commander watches folders for changes. Refresh also reads the directory again when you need it.',
     'navigate.page-by-page': 'Page Up and Page Down move through a long list a screen at a time. Home and End jump to its beginning and end.',
-    'navigate.hold-an-arrow-key': 'Hold an arrow key to move continuously. The list scrolls to keep the cursor in view.',
     'navigate.archives-open-like-folders': 'Open a zip archive just like a folder to browse its contents. The archive lesson covers extraction and creation.',
     'copy.introduction': 'We will copy photos to a backup folder while continuing to use the file manager.',
     'copy.copy-to-the-other-pane': 'Select the photos you want to copy. The folder in the other pane becomes the initial destination.',
@@ -117,12 +119,8 @@ E['navigate'] = dict(
            cap('Page by page', 'Page Up and Page Down (fn+↑ ↓ on a laptop) move the cursor a screenful; Home and End jump to the ends'),
            {'navigate': {'side': 'left', 'to': '{home}/projects/logs'}}, wait({'rows': {'side': 'left', 'count': 120}}),
            keys('PageDown', 'PageDown', gap=600), wait({'cursor_visible': {'side': 'left'}}),
-           cap('Hold an arrow key', 'The list keeps the cursor in view; Settings › General › Cursor margin decides how far from the edge'),
-           keys(*['Down'] * 40, gap=35), wait({'cursor_visible': {'side': 'left'}}), {'pause': 600},
-           keys('End'), wait({'cursor': {'side': 'left', 'name': '2026-08-28.log'}}), wait({'cursor_visible': {'side': 'left'}}),
+           keys('End'), wait({'cursor': {'side': 'left', 'name': '2026-08-28.log'}}), wait({'cursor_visible': {'side': 'left'}}), {'pause': 500},
            keys('Home'), wait({'cursor': {'side': 'left', 'name': '2026-05-01.log'}}), wait({'cursor_visible': {'side': 'left'}}),
-           keys(*['Down'] * 30, gap=35), keys(*['Up'] * 30, gap=35), wait({'cursor': {'side': 'left', 'name': '2026-05-01.log'}}),
-           wait({'cursor_visible': {'side': 'left'}}),
            cap('Archives open like folders', 'Open on a .zip file browses it, read-only. The Archives explainer shows more'),
            {'navigate': {'side': 'left', 'to': '{home}', 'focus': '{home}/website-2025.zip'}}, cursor('left', 'website-2025.zip'),
            keys('@enter_dir'), wait({'rows': {'side': 'left', 'contains': 'app.js'}}, timeout=20), hl('pane.left.path', hold=1800),
@@ -1037,6 +1035,21 @@ E['git_editor'] = dict(
            keys('@git_editor_blame'), wait({'git': {'blame_lines': 3}}, timeout=25), {'pause': 1500}, {'uncaption': True}])
 
 
+# The list keeps the cursor in view while an arrow key repeats, and at the ends: the header once hid row 0
+# (ListingView.rowArea, scroll(toKeep:)). Once part of the Move around lesson, whose video it made long.
+CHECKS = {}
+CHECKS['navigate_scroll'] = dict(
+    title='Check: the list keeps the cursor in view', order=901, duration=40, chapter='basics',
+    summary='Repeats Down 40 times, jumps to the end and the start, and moves 30 rows down and up, checking the cursor stays visible.',
+    steps=[tabs('{home}', '{home}/projects'),
+           {'navigate': {'side': 'left', 'to': '{home}/projects/logs'}}, wait({'rows': {'side': 'left', 'count': 120}}),
+           keys(*['Down'] * 40, gap=35), wait({'cursor_visible': {'side': 'left'}}),
+           keys('End'), wait({'cursor': {'side': 'left', 'name': '2026-08-28.log'}}), wait({'cursor_visible': {'side': 'left'}}),
+           keys('Home'), wait({'cursor': {'side': 'left', 'name': '2026-05-01.log'}}), wait({'cursor_visible': {'side': 'left'}}),
+           keys(*['Down'] * 30, gap=35), keys(*['Up'] * 30, gap=35), wait({'cursor': {'side': 'left', 'name': '2026-05-01.log'}}),
+           wait({'cursor_visible': {'side': 'left'}})])
+
+
 def main():
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
@@ -1049,7 +1062,12 @@ def main():
         script = with_presentations({'id': id, **body}, narration=NARRATION,
                                     speech_transform=lambda text: spoken(re.sub(r'\bFC\b', 'File Commander', text)))
         (OUT / f'{id}.json').write_text(json.dumps(script, indent=2, ensure_ascii=False) + '\n')
-    print(f'wrote {len(E)} explainers to {OUT}')
+    CHECKS_OUT.mkdir(parents=True, exist_ok=True)
+    for path in CHECKS_OUT.glob('*.json'):
+        path.unlink()
+    for id, body in CHECKS.items():
+        (CHECKS_OUT / f'{id}.json').write_text(json.dumps({'id': id, **body}, indent=2, ensure_ascii=False) + '\n')
+    print(f'wrote {len(E)} explainers to {OUT} and {len(CHECKS)} checks to {CHECKS_OUT}')
 
 
 if __name__ == '__main__':

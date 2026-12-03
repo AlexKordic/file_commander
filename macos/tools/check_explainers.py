@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPLAINERS = ROOT / 'macos/Sources/FileCommander/Explainers'
+CHECKS = ROOT / 'macos/checks'  # Regression checks written like lessons: validated the same way, but they cover nothing.
 SWIFT = ROOT / 'macos/Sources'
 
 RUNNER_STEPS = {'caption', 'uncaption', 'chapter', 'highlight', 'unhighlight', 'spotlight', 'unspotlight', 'stamp', 'point',
@@ -214,12 +215,34 @@ def main():
         for index, s in enumerate(script.get('steps', [])):
             step(sid, index, s)
 
+    # Checks are validated like lessons, but what they press doesn't count as covered: users never see them.
+    covered = set(exercised)
+    checks = sorted(CHECKS.glob('*.json'))
+    for path in checks:
+        try:
+            script = json.loads(path.read_text())
+        except json.JSONDecodeError as error:
+            problems.append(f'checks/{path.name}: {error}')
+            continue
+        sid = script.get('id', path.stem)
+        if sid != path.stem:
+            problems.append(f'checks/{path.name}: id {sid} differs from the file name')
+        if sid in orders.values():
+            problems.append(f'checks/{sid}: an explainer has the same id')
+        for field in ('id', 'title', 'summary', 'chapter', 'order', 'steps'):
+            if field not in script:
+                problems.append(f'checks/{sid}: missing {field}')
+        if script.get('covers'):
+            problems.append(f'checks/{sid}: a check covers nothing')
+        for index, s in enumerate(script.get('steps', [])):
+            step(f'checks/{sid}', index, s)
+    exercised = covered
     missing = sorted(c for c, info in catalog.items() if not info['hidden'] and c not in exercised)
     for command in missing:
         problems.append(f'coverage: no explainer covers {command}')
     for problem in problems:
         print(problem)
-    print(f'{len(files)} explainers, {len(catalog)} commands, {len(problems)} problems')
+    print(f'{len(files)} explainers, {len(checks)} checks, {len(catalog)} commands, {len(problems)} problems')
     return 1 if problems else 0
 
 

@@ -1,0 +1,208 @@
+{
+  "id": "navigate_scroll",
+  "title": "Check: the list keeps the cursor in view",
+  "order": 901,
+  "duration": 40,
+  "chapter": "basics",
+  "summary": "Repeats Down 40 times, jumps to the end and the start, and moves 30 rows down and up, checking the cursor stays visible.",
+  "steps": [
+    {
+      "open_tabs": {
+        "left": "{home}",
+        "right": "{home}/projects",
+        "focus": "left"
+      }
+    },
+    {
+      "navigate": {
+        "side": "left",
+        "to": "{home}/projects/logs"
+      }
+    },
+    {
+      "wait": {
+        "rows": {
+          "side": "left",
+          "count": 120
+        }
+      }
+    },
+    {
+      "keys": [
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down"
+      ],
+      "gap": 35
+    },
+    {
+      "wait": {
+        "cursor_visible": {
+          "side": "left"
+        }
+      }
+    },
+    {
+      "keys": [
+        "End"
+      ]
+    },
+    {
+      "wait": {
+        "cursor": {
+          "side": "left",
+          "name": "2026-08-28.log"
+        }
+      }
+    },
+    {
+      "wait": {
+        "cursor_visible": {
+          "side": "left"
+        }
+      }
+    },
+    {
+      "keys": [
+        "Home"
+      ]
+    },
+    {
+      "wait": {
+        "cursor": {
+          "side": "left",
+          "name": "2026-05-01.log"
+        }
+      }
+    },
+    {
+      "wait": {
+        "cursor_visible": {
+          "side": "left"
+        }
+      }
+    },
+    {
+      "keys": [
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down",
+        "Down"
+      ],
+      "gap": 35
+    },
+    {
+      "keys": [
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up",
+        "Up"
+      ],
+      "gap": 35
+    },
+    {
+      "wait": {
+        "cursor": {
+          "side": "left",
+          "name": "2026-05-01.log"
+        }
+      }
+    },
+    {
+      "wait": {
+        "cursor_visible": {
+          "side": "left"
+        }
+      }
+    }
+  ]
+}

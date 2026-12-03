@@ -283,76 +283,6 @@
       "id": "navigate.a-7317b9f752-1"
     },
     {
-      "caption": "Hold an arrow key",
-      "sub": "The list keeps the cursor in view; Settings › General › Cursor margin decides how far from the edge",
-      "id": "navigate.a-58de99b211-1",
-      "presentation": {
-        "id": "navigate.hold-an-arrow-key",
-        "title": "Hold an arrow key",
-        "narration": "Hold an arrow key to move continuously. The list scrolls to keep the cursor in view.",
-        "trailing_hold": 0.35,
-        "lead_in": 0.12
-      }
-    },
-    {
-      "keys": [
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down"
-      ],
-      "gap": 35,
-      "id": "navigate.a-cf2cf8e1ac-1"
-    },
-    {
-      "wait": {
-        "cursor_visible": {
-          "side": "left"
-        }
-      },
-      "id": "navigate.a-7317b9f752-2"
-    },
-    {
-      "pause": 600,
-      "id": "navigate.a-79e624f018-2"
-    },
-    {
       "keys": [
         "End"
       ],
@@ -373,7 +303,11 @@
           "side": "left"
         }
       },
-      "id": "navigate.a-7317b9f752-3"
+      "id": "navigate.a-7317b9f752-2"
+    },
+    {
+      "pause": 500,
+      "id": "navigate.a-2df379c034-1"
     },
     {
       "keys": [
@@ -396,96 +330,7 @@
           "side": "left"
         }
       },
-      "id": "navigate.a-7317b9f752-4"
-    },
-    {
-      "keys": [
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down",
-        "Down"
-      ],
-      "gap": 35,
-      "id": "navigate.a-95cb893567-1"
-    },
-    {
-      "keys": [
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up",
-        "Up"
-      ],
-      "gap": 35,
-      "id": "navigate.a-65fb809c91-1"
-    },
-    {
-      "wait": {
-        "cursor": {
-          "side": "left",
-          "name": "2026-05-01.log"
-        }
-      },
-      "id": "navigate.a-2c9e148a89-2"
-    },
-    {
-      "wait": {
-        "cursor_visible": {
-          "side": "left"
-        }
-      },
-      "id": "navigate.a-7317b9f752-5"
+      "id": "navigate.a-7317b9f752-3"
     },
     {
       "caption": "Archives open like folders",
