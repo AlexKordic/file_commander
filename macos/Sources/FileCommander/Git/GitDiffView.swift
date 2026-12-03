@@ -508,7 +508,10 @@ final class GitDiffLinesView: GitDiffCanvas {
       }
       gutterDigits = max(3, String(lines.reduce(0) { max($0, $1.oldLine, $1.newLine) }).count)
       if let cursor = cursorLine, cursor >= lines.count { cursorLine = lines.isEmpty ? nil : lines.count - 1 }
-      anchorLine = nil
+      // The same rows read again (new colors, new rules): the lines chosen stay chosen.
+      let same = oldValue.count == lines.count
+        && zip(oldValue, lines).allSatisfy { $0.kind == $1.kind && $0.oldLine == $1.oldLine && $0.newLine == $1.newLine && $0.text == $1.text }
+      if !same { anchorLine = nil }
       contentChanged()
     }
   }

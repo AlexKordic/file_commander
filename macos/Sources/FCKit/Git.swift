@@ -294,6 +294,12 @@ public struct GitDiffLine: Hashable, Sendable {
   }
 }
 
+extension GitDiffLine {
+  /// Whether a line's runs, which count bytes of the engine's text, hold for its Swift text: invalid UTF-8 is repaired on the
+  /// way into Swift with U+FFFD, which is never shorter, so a different length means the offsets moved and the runs go.
+  public static func runsHold(_ text: String, engineBytes: Int) -> Bool { text.utf8.count == engineBytes }
+}
+
 /// A range of a diff line's text in UTF-8 bytes: a change mark (kind 0) or a syntax run.
 public struct GitDiffRun: Hashable, Sendable {
   public var start: UInt32 = 0, length: UInt32 = 0
@@ -574,8 +580,7 @@ public extension Engine {
     diff.lines = d.lines.map {
       var line = GitDiffLine(kind: GitDiffLine.Kind(rawValue: Int($0.kind)) ?? .context, oldLine: Int($0.old_line), newLine: Int($0.new_line),
                              hunk: Int($0.hunk), text: String($0.text), pair: Int($0.pair))
-      // Runs count bytes of the engine's text; invalid UTF-8 is repaired on the way into Swift (never shorter), which moves them.
-      if line.text.utf8.count == $0.text.size() {
+      if GitDiffLine.runsHold(line.text, engineBytes: $0.text.size()) {
         line.runStart = Int($0.run_start)
         line.markCount = Int($0.mark_count)
         line.syntaxCount = Int($0.syntax_count)

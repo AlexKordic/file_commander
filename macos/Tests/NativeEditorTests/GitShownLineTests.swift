@@ -69,6 +69,92 @@ final class GitShownLineTests: XCTestCase {
                    [["let a = 1", "inserted"], ["gone", "let a = 2"], ["same", "same"]])
   }
 
+  /// The engine's runs count bytes of its text; when Swift had to repair invalid UTF-8, the offsets moved and the runs go.
+  func testRunsGoWhenInvalidUTF8WasRepaired() {
+    let bytes: [UInt8] = Array("caf".utf8) + [0xE9] + Array(" = 1".utf8)
+    XCTAssertFalse(GitDiffLine.runsHold(String(decoding: bytes, as: UTF8.self), engineBytes: bytes.count))
+    XCTAssertTrue(GitDiffLine.runsHold("café = 1", engineBytes: "café = 1".utf8.count))
+  }
+
+  /// A document read again with the same rows (new colors, new rules) keeps the lines chosen; other rows drop them.
+  func testChosenLinesStayWhenTheSameRowsComeBack() {
+    var diff = GitDiff()
+    diff.version = 1
+    diff.lines = [GitDiffLine(kind: .hunkHeader, hunk: 0, text: "@@ -1,2 +1,2 @@"), GitDiffLine(kind: .removed, oldLine: 1, hunk: 0, text: "a"),
+                  GitDiffLine(kind: .added, newLine: 1, hunk: 0, text: "b")]
+    let view = GitDiffLinesView()
+    view.show(diff, query: GitDiffQuery())
+    view.anchorLine = 1
+    view.cursorLine = 2
+    diff.version = 2
+    diff.runs = [GitDiffRun(start: 0, length: 1, kind: 4)]
+    diff.lines[2].syntaxCount = 1
+    view.show(diff, query: GitDiffQuery())
+    XCTAssertEqual(view.anchorLine, 1, "the same rows: still chosen")
+    diff.version = 3
+    diff.lines[2].text = "c"
+    view.show(diff, query: GitDiffQuery())
+    XCTAssertNil(view.anchorLine, "other rows: no longer chosen")
+  }
+
+  /// In light and dark: a line with a tab, an invisible character and an emoji wraps, and its mark on the second row lands on
+  /// the marked word.
+  func testAWrappedMarkLandsOnItsWordInLightAndDark() throws {
+    let text = "\t\u{200B}😀 alpha beta gamma delta epsilon zeta eta theta TARGET iota"
+    let start = text.utf8.count - "TARGET iota".utf8.count
+    var removed = GitDiffLine(kind: .removed, oldLine: 1, hunk: 0, text: text)
+    removed.markCount = 1
+    var diff = GitDiff()
+    diff.version = 1
+    diff.lines = [removed]
+    diff.runs = [GitDiffRun(start: UInt32(start), length: 6)]
+    for name in [NSAppearance.Name.aqua, .darkAqua] {
+      let appearance = try XCTUnwrap(NSAppearance(named: name))
+      let view = GitDiffLinesView()
+      view.appearance = appearance
+      view.wraps = true
+      view.show(diff, query: GitDiffQuery())
+      let width = 360, height = Int(view.height(forWidth: CGFloat(width)).rounded(.up))
+      view.frame = NSRect(x: 0, y: 0, width: width, height: height)
+      XCTAssertGreaterThanOrEqual(height, Int(view.lineHeight * 2), "the line wraps")
+      let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+      let cg = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+      cg.translateBy(x: 0, y: CGFloat(height))
+      cg.scaleBy(x: 1, y: -1)
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
+      appearance.performAsCurrentDrawingAppearance { view.draw(view.bounds) }
+      NSGraphicsContext.restoreGraphicsState()
+      // Where the marked word is drawn: its row and its x, from the shown text and its breaks.
+      let metrics = GitTextMetrics(view.font)
+      let textX = (CGFloat(3) * metrics.charWidth + 8) * 2 + metrics.charWidth * 2
+      let shown = GitDiffLinesView.visible(text) as NSString
+      let breaks = metrics.breaks(shown as String, width: CGFloat(width) - textX - 8)
+      let markAt = shown.range(of: "TARGET").location
+      let row = breaks.lastIndex(where: { $0 <= markAt }).map { $0 + 1 } ?? 0
+      XCTAssertGreaterThan(row, 0, "the word is on a wrapped row")
+      let rowStart = row > 0 ? breaks[row - 1] : 0
+      let x0 = textX + metrics.width(shown.substring(with: NSRange(location: rowStart, length: markAt - rowStart)))
+      let x1 = x0 + metrics.width("TARGET")
+      let y0 = Int(CGFloat(row) * view.lineHeight) + 3, y1 = Int(CGFloat(row + 1) * view.lineHeight) - 3
+      func redness(_ from: CGFloat, _ to: CGFloat) -> CGFloat {
+        var sum: CGFloat = 0, count: CGFloat = 0
+        for x in Int(from) + 1..<Int(to) - 1 {
+          for y in y0..<y1 {
+            guard let c = rep.colorAt(x: x, y: y) else { continue }
+            sum += c.redComponent - c.greenComponent
+            count += 1
+          }
+        }
+        return count > 0 ? sum / count : 0
+      }
+      XCTAssertGreaterThan(redness(x0, x1), redness(x1 + metrics.charWidth, x1 + metrics.charWidth * 4) + 0.03, "\(name.rawValue): the mark is on the word")
+      let background = try XCTUnwrap(rep.colorAt(x: width - 3, y: 3)).brightnessComponent
+      if name == .aqua { XCTAssertGreaterThan(background, 0.7) } else { XCTAssertLessThan(background, 0.35) }
+    }
+  }
+
   /// A removed line drawn with a mark on its changed word: the word has the mark's color behind it, the rest of the line doesn't.
   func testMarksAreDrawnBehindTheChangedCharacters() throws {
     var diff = GitDiff()
