@@ -32,6 +32,7 @@ struct Delimited {
   char                     escape = 0;
   bool                     multiline = false, nested = false, char_literal = false, line_start = false, word_start = false;
   bool                     close_line_start = false;  // Closes only at a line's start (Markdown fences).
+  bool                     closed_on_line   = false;  // Only a string when it closes on its line (Markdown's `code`); else plain.
   std::vector<std::string> interpolations;            // "\(", "${", "$(": code up to the matching bracket.
   Category                 category = Category::String;
 };
@@ -64,7 +65,9 @@ struct Language {
   std::string              variable;         // "$"
   std::vector<std::string> string_prefixes;  // r, b, f, u8… right before a quote.
   std::vector<std::string> type_suffixes;    // "_t"
-  std::string              key_before;       // ":" or "=": a name (or a string, with string_keys) right before it is a key.
+  std::string              key_before;       // ":" or "=": a name (or a string, with string_keys) right before it is a key…
+  std::string              key_after;        // …at a line's start, or after one of these ("{;" in CSS)…
+  std::string              key_not_before;   // …unless one of these follows later on the line ("{": a CSS selector such as a:hover {).
   bool                     string_keys = false;
   bool calls = false, macro_calls = false, capitalized_types = false, caps_constants = false, heredoc = false, regex_literals = false;
   struct Hash {
@@ -72,6 +75,7 @@ struct Language {
     size_t operator()(std::string_view v) const { return std::hash<std::string_view>{}(v); }
   };
   std::unordered_map<std::string, Category, Hash, std::equal_to<>> words;
+  std::unordered_map<std::string, Category, Hash, std::equal_to<>> line_words;  // Keywords only as a line's first word (Dockerfile).
 
   // Made from the above by prepare().
   struct Starter {

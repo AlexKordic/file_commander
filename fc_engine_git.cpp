@@ -5,6 +5,7 @@
 #include "git_search.hpp"
 #include "git_blame.hpp"
 #include "git_service.hpp"
+#include "syntax.hpp"
 
 #include <boost/filesystem.hpp>
 
@@ -614,6 +615,11 @@ GitPatternStates git_set_diff_detail(const GitDiffDetailOptions& options) {
 }
 
 GitPatternStates git_diff_rule_state() { return pattern_states_of(fcgit::detail_settings()->rules.get()); }
+
+std::string git_language_for(const std::string& path) {
+  const auto* language = fcsyntax::language_for(path);
+  return language ? language->name : std::string();
+}
 
 GitPatternCheck git_check_diff_pattern(const std::string& pattern, const std::string& sample) {
   const auto      check = fcgit::check_pattern(pattern, sample);

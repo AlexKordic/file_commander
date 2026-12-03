@@ -234,6 +234,8 @@ struct GitPatternCheck {
   GitDiffRuns matches;
 };
 GitPatternCheck git_check_diff_pattern(const std::string& pattern, const std::string& sample);
+// The language the diffs color a file in, by its name ("" for none).
+std::string git_language_for(const std::string& path);
 
 // --- The working tree (spec 7). group: 0 conflicts, 1 working directory, 2 untracked, 3 staged.
 struct GitChangeInfo {

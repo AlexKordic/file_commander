@@ -230,9 +230,9 @@ class GitDiffCanvas: NSView {
         k += 1
       }
     }
-    for (row, start) in starts.enumerated() {
+    for row in Self.rowsToDraw(count: starts.count, y: y, lineHeight: lineHeight, visible: visible) {
+      let start = starts[row]
       let rowY = y + CGFloat(row) * lineHeight
-      guard rowY < visible.maxY, rowY + lineHeight > visible.minY else { continue }
       let end = row + 1 < starts.count ? starts[row + 1] : string.length
       let piece = breaks.isEmpty ? text : string.substring(with: NSRange(location: start, length: end - start))
       guard marking || coloring else {
@@ -268,6 +268,15 @@ class GitDiffCanvas: NSView {
       attributed.draw(at: NSPoint(x: x, y: rowY))
     }
     NSGraphicsContext.restoreGraphicsState()
+  }
+
+  /// The rows of a line starting at `y` that touch what is being drawn; the others are skipped, so a long wrapped line costs what
+  /// is on screen.
+  static func rowsToDraw(count: Int, y: CGFloat, lineHeight: CGFloat, visible: NSRect) -> Range<Int> {
+    guard count > 0, lineHeight > 0 else { return 0..<0 }
+    let first = max(0, Int(((visible.minY - y) / lineHeight).rounded(.down)))
+    let last = min(count, Int(((visible.maxY - y) / lineHeight).rounded(.up)))
+    return first < last ? first..<last : 0..<0
   }
 
   /// The least contrast a syntax color must have on a mark to be drawn on it (WCAG's minimum for large text).

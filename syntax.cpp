@@ -397,6 +397,10 @@ class Tokenizer {
       delimiter = std::string(_text.substr(inside, i - inside));
       inside    = i + rule.open.size();
     }
+    if (rule.closed_on_line) {
+      const std::string closing = rule.dynamic ? rule.close + delimiter + rule.suffix : rule.close;
+      if (closing.empty() || _line.find(closing, inside) == std::string_view::npos) return false;
+    }
     if (rule.char_literal) {
       // 'x', '\n', '\u{1F600}': one character or one escape; otherwise the quote is something else (a lifetime, an apostrophe).
       size_t i = inside;
@@ -566,15 +570,26 @@ class Tokenizer {
         category = at->second;
       }
     }
+    if (category == Category::Plain && at_line_start && !_lang.line_words.empty()) {
+      if (_lang.ignore_case && word.size() < 48) {
+        char folded[48];
+        for (size_t i = 0; i < word.size(); ++i) folded[i] = lower(word[i]);
+        if (auto at = _lang.line_words.find(std::string_view(folded, word.size())); at != _lang.line_words.end()) category = at->second;
+      } else if (auto at = _lang.line_words.find(word); at != _lang.line_words.end()) {
+        category = at->second;
+      }
+    }
     if (category == Category::Plain) {
       if (_lang.calls && stop < _end && _text[stop] == '(') {
         category = Category::Function;
       } else if (_lang.macro_calls && stop + 1 < _end && _text[stop] == '!' && (_text[stop + 1] == '(' || _text[stop + 1] == '[' || _text[stop + 1] == '{')) {
         category = Category::Function;
-      } else if (!_lang.key_before.empty() && at_line_start) {
+      } else if (!_lang.key_before.empty() && (at_line_start || after_key_mark(pos))) {
         size_t k = stop;
         while (k < _end && _text[k] == ' ') ++k;
-        if (k < _end && _lang.key_before.find(_text[k]) != std::string::npos) category = Category::Variable;
+        const bool marked = k < _end && _lang.key_before.find(_text[k]) != std::string::npos;
+        const bool before = !_lang.key_not_before.empty() && _line.find_first_of(_lang.key_not_before, k) != std::string_view::npos;
+        if (marked && !before) category = Category::Variable;
       }
     }
     if (category == Category::Plain) {
@@ -596,6 +611,14 @@ class Tokenizer {
     emit(pos, stop, category);
     prev = category == Category::Keyword ? 2 : 1;
     pos  = stop;
+  }
+
+  // Whether the last thing before `pos` on this line, space aside, is one of key_after's characters.
+  bool after_key_mark(size_t pos) const {
+    if (_lang.key_after.empty()) return false;
+    size_t k = pos;
+    while (k > _begin && is_space(_text[k - 1])) --k;
+    return k > _begin && _lang.key_after.find(_text[k - 1]) != std::string::npos;
   }
 
   void number(size_t& pos) {
@@ -736,8 +759,10 @@ Language parse_language(std::string_view text) {
       rule.word_start       = flag(d, "word_start");
       rule.interpolations   = list(d, "interpolation");
       rule.close_line_start = flag(d, "close_line_start");
-      if ((rule.prefix.empty() && !rule.dynamic) || (rule.close.empty() && !rule.close_line_start))
-        throw std::runtime_error(lang.name + ": a comment or string without its opening or closing");
+      rule.closed_on_line   = flag(d, "closed_on_line");
+      // A delimiter chosen where it starts may be the whole opening and closing (Markdown's `…`, ``…``).
+      const bool closes = !rule.close.empty() || rule.close_line_start || (rule.dynamic && (!rule.suffix.empty() || rule.delimiter_min > 0));
+      if ((rule.prefix.empty() && !rule.dynamic) || !closes) throw std::runtime_error(lang.name + ": a comment or string without its opening or closing");
       lang.delimited.push_back(std::move(rule));
     }
   };
@@ -767,6 +792,8 @@ Language parse_language(std::string_view text) {
   lang.string_prefixes = list(o, "string_prefixes");
   lang.type_suffixes   = list(o, "type_suffixes");
   lang.key_before      = str(o, "key_before");
+  lang.key_after       = str(o, "key_after");
+  lang.key_not_before  = str(o, "key_not_before");
   lang.string_keys     = flag(o, "string_keys");
   if (const auto* p = o.if_contains("heuristics")) {
     const auto& d          = p->as_object();
@@ -784,6 +811,10 @@ Language parse_language(std::string_view text) {
     }
   };
   words("keywords", Category::Keyword);
+  for (auto w : list(o, "line_keywords")) {
+    if (lang.ignore_case) std::transform(w.begin(), w.end(), w.begin(), lower);
+    lang.line_words.emplace(std::move(w), Category::Keyword);
+  }
   words("types", Category::Type);
   words("constants", Category::Constant);
   words("functions", Category::Function);

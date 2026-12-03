@@ -43,7 +43,10 @@ struct GitDiffRulesSettings: View {
       toggle("All whitespace (also where one side has none)", \.allSpace)
       toggle("Blank lines", \.blankLines)
       toggle("Line ends (CR)", \.lineEnds)
-      toggle("Comments (in the languages the diffs color)", \.comments)
+      toggle("Comments (in the languages the diffs color)", \.comments).disabled(!commentsApply && !sets[index].comments)
+      if !commentsApply {
+        Text("None of these files is in a language the diffs color, so there are no comments to tell apart.").font(.callout).foregroundStyle(.secondary)
+      }
       toggle("Letter case", \.letterCase)
       patterns("Text matching", \.textPatterns, line: false)
       patterns("Lines matching", \.linePatterns, line: true)
@@ -88,6 +91,17 @@ struct GitDiffRulesSettings: View {
         }
         Button(line ? "Add a Line Pattern" : "Add a Text Pattern") { apply { $0[keyPath: key].append("") } }
       }
+    }
+  }
+
+  /// Whether the Comments rule can do anything for the set's files: some mask names a language the diffs color (a set without
+  /// masks covers every file).
+  private var commentsApply: Bool {
+    let masks = sets[index].masks
+    guard !masks.isEmpty else { return true }
+    return masks.contains { mask in
+      let name = (mask.split(separator: "/").last.map(String.init) ?? mask).replacingOccurrences(of: "*", with: "x").replacingOccurrences(of: "?", with: "x")
+      return !app.engine.gitLanguage(for: name).isEmpty
     }
   }
 

@@ -69,6 +69,14 @@ final class GitShownLineTests: XCTestCase {
                    [["let a = 1", "inserted"], ["gone", "let a = 2"], ["same", "same"]])
   }
 
+  /// Of a wrapped line, only the rows that touch what is being drawn are drawn.
+  func testOnlyTheRowsBeingDrawnAreDrawn() {
+    XCTAssertEqual(GitDiffCanvas.rowsToDraw(count: 5, y: 0, lineHeight: 10, visible: NSRect(x: 0, y: 15, width: 100, height: 20)), 1..<4)
+    XCTAssertEqual(GitDiffCanvas.rowsToDraw(count: 5, y: 0, lineHeight: 10, visible: NSRect(x: 0, y: 0, width: 100, height: 10)), 0..<1)
+    XCTAssertEqual(GitDiffCanvas.rowsToDraw(count: 5, y: 100, lineHeight: 10, visible: NSRect(x: 0, y: 0, width: 100, height: 50)), 0..<0)
+    XCTAssertEqual(GitDiffCanvas.rowsToDraw(count: 5, y: 0, lineHeight: 10, visible: NSRect(x: 0, y: 0, width: 100, height: 500)), 0..<5)
+  }
+
   /// The engine's runs count bytes of its text; when Swift had to repair invalid UTF-8, the offsets moved and the runs go.
   func testRunsGoWhenInvalidUTF8WasRepaired() {
     let bytes: [UInt8] = Array("caf".utf8) + [0xE9] + Array(" = 1".utf8)

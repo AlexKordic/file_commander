@@ -13,6 +13,8 @@
   "attributes": ["@"],
   "variable": "$",
   "key_before": ":",
+  "key_after": "{;",
+  "key_not_before": "{",
   "heuristics": {"calls": true},
   "constants": ["inherit", "initial", "unset", "revert", "none", "auto"]
 }

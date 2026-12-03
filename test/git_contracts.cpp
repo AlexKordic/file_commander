@@ -741,6 +741,26 @@ void diff() {
     auto* d = repo->diff(live_key);
     return d && d->text.find("very end") != std::string::npos;
   }, "a working-tree diff is read again after the status changes");
+  // A renamed file: its removed lines are colored in the old path's language, its added lines in the new one's.
+  {
+    write(dir / "tool.py", "# counts\nvalue = 1\n");
+    world.run(dir, {"add", "tool.py"});
+    world.run(dir, {"commit", "-q", "-m", "tool"});
+    world.run(dir, {"mv", "tool.py", "tool.lua"});
+    write(dir / "tool.lua", "-- counts\nvalue = 1\n");
+    world.run(dir, {"add", "tool.lua"});
+    repo->refresh(RefreshStatus);
+    DiffRequest r;
+    r.kind     = DiffRequest::Kind::Staged;
+    r.path     = "tool.lua";
+    r.old_path = "tool.py";
+    auto key   = repo->request_diff(r);
+    pump(dispatcher, [&] { return repo->diff(key) != nullptr; }, "the renamed file's diff");
+    const auto& doc = *repo->diff(key);
+    require(doc.detail.language == "Lua" && kinds_of(doc, "# counts") == "c" && kinds_of(doc, "-- counts") == "c",
+            "the old side as Python, the new as Lua: " + kinds_of(doc, "# counts") + " " + kinds_of(doc, "-- counts"));
+    world.run(dir, {"commit", "-q", "-m", "renamed"});
+  }
   // A text over the size limit: the document has its marks, but no colors.
   {
     std::string big;
@@ -834,12 +854,12 @@ void syntax() {
     {"Swift", "/* a /* b */ c */ let x = 1\nlet s = \"\\(d[\"k\"]) done\"\nlet r = #\"say \"hi\"\"#\nlet m = \"\"\"\n  two \\(x)\n  \"\"\"\n@MainActor func f() {}\n#if DEBUG\nvar n = 0x200B...0x200F"},
     {"Python", "def f(x):\n    '''doc\n    more'''\n    s = f\"{x}\" + r'\\d' + b\"x\"\n    return None  # done\n@dataclass\nclass A: pass\nMAX = 1_000"},
     {"C++", "#include <vector>\n#include \"a.h\"\nauto s = R\"x(a \"quoted\" )\" b)x\";\nint n = 1'000; char c = 'c';\nstd::string_view v = u8\"x\"; // end\n/* open\nclose */ size_t k = sizeof(int);"},
-    {"Rust", "#[derive(Debug, Clone)]\nfn f<'a>(x: &'a str) -> char { 'a' }\nlet s = r#\"raw \"q\" \"#;\nprintln!(\"{}\", MAX_SIZE);\n/* outer /* inner */ still */ let b = b'x';"},
+    {"Rust", "#[doc = \"first\nsecond\"]\n#[derive(Debug, Clone)]\nfn f<'a>(x: &'a str) -> char { 'a' }\nlet s = r#\"raw \"q\" \"#;\nprintln!(\"{}\", MAX_SIZE);\n/* outer /* inner */ still */ let b = b'x';"},
     {"Lua", "local s = [==[ a ]] b ]==]\n--[[ block\ncomment ]] print(\"x\")\n-- line"},
     {"JavaScript", "const t = `a ${f(`b ${c}`)} d`;\nconst r = /ab+c/gi; const d = a / b / c;\nlet x = 0x1F; // end"},
     {"TypeScript", "interface A { readonly b: string }\nconst s = `x${y}\nz`;"},
     {"Shell", "#!/bin/bash\necho \"$(ls\n  -l)\" ${x[@]+\"${x[@]}\"} $HOME # note\ncat <<EOF\ntext $x\nEOF\necho a#b"},
-    {"Markdown", "# Title\nText with `code` and ``` inside.\n```swift\nlet a = 1\n```\n#tag"},
+    {"Markdown", "# Title\nText with `code` and ``` inside.\nTwo ``a ` b`` and `open\n```swift\nlet a = 1\n```\n#tag"},
     {"JSON", "{\"key\": \"value\", \"n\": 12.5e-3, \"t\": true, \"z\": null}"},
     {"YAML", "key: value # c\nlist:\n  - \"str\"\n  - it's fine\nflag: true"},
     {"TOML", "[section]\nname = \"x\" # c\nmulti = '''\nraw\n'''"},
@@ -850,9 +870,9 @@ void syntax() {
     {"Kotlin", "/* a /* b */ c */\nval s = \"hi ${user.name} \\\" there\"\nfun f(x: Int): String = \"\"\"\n  ${x}\n\"\"\"\n@JvmStatic data class A(val b: Long)"},
     {"C#", "#region Setup\nvar s = $\"{name} is {age:D2}\";\nvar p = @\"C:\\dir\";\nstring v = \"x\" + 'c'; // note\npublic async Task<int> Run() => await Get();"},
     {"SQL", "SELECT name, COUNT(*) AS n -- people\nFROM \"users\" u\nWHERE u.age > 18 AND u.city = 'Paris'\n/* end */ ORDER BY n DESC;"},
-    {"CSS", "@media (max-width: 600px) {\n  .box:hover { color: #fff; margin: 10px auto; }\n}\n/* note */\n$width: calc(100% - 2rem);\nfont-family: \"Helvetica\";"},
+    {"CSS", "@media (max-width: 600px) {\n  .box:hover { color: #fff; margin: 10px auto; }\n}\na:hover { padding: 0 }\n/* note */\n$width: calc(100% - 2rem);\nfont-family: \"Helvetica\";"},
     {"Makefile", "CC := clang\n# build all\nall: $(OBJS) main.o\n\t$(CC) -o $@ $^ \"flags\"\nifeq ($(OS),Darwin)\nendif"},
-    {"Dockerfile", "# syntax\nFROM alpine:3.20 AS base\nRUN apk add curl && echo \"$HOME\" # not a comment\nENV PATH=/usr/bin:${PATH}"},
+    {"Dockerfile", "# syntax\nFROM alpine:3.20 AS base\nRUN apk add curl && echo \"$HOME\" # not a comment\nENV PATH=/usr/bin:${PATH}\ncopy . /app"},
     {"INI", "; comment\n[core]\n\teditor = vim\n# another\nbare = true\npath=\"C:\\\\x\""},
     {"Protobuf", "syntax = \"proto3\";\n// A person.\nmessage Person {\n  string name = 1;\n  repeated Phone phones = 4;\n}"},
     {"C", "#define MAX 10\nint main(void) { return NULL; } /* c */"},
@@ -891,6 +911,8 @@ void syntax() {
  {c:/* open}
 *{c:close */} {t:size_t} k = {k:sizeof}({t:int});
 == Rust
+ {p:#[doc} = {s:"first}
+*{s:second"}]
  {p:#[derive}({t:Debug}, {t:Clone})]
  {k:fn} f<'a>(x: &'a {t:str}) -> {t:char} { {s:'a'} }
  {k:let} s = {s:r#"raw "q" "#};
@@ -919,7 +941,8 @@ void syntax() {
  echo a#b
 == Markdown
  {k:# Title}
- Text with {s:`code`} and {s:``` inside.}
+ Text with {s:`code`} and ``` inside.
+ Two {s:``a ` b``} and `open
  {s:```swift}
 *{s:let a = 1}
 *{s:```}
@@ -987,8 +1010,9 @@ void syntax() {
  {c:/* end */} {k:ORDER} {k:BY} n {k:DESC};
 == CSS
  {p:@media} (max-width: {n:600px}) {
-   .box:hover { color: #fff; margin: {n:10px} {C:auto}; }
+   .box:hover { {v:color}: #fff; {v:margin}: {n:10px} {C:auto}; }
  }
+ a:hover { {v:padding}: {n:0} }
  {c:/* note */}
  {v:$width}: {f:calc}({n:100}% - {n:2rem});
  {v:font-family}: {s:"Helvetica"};
@@ -1002,8 +1026,9 @@ void syntax() {
 == Dockerfile
  {c:# syntax}
  {k:FROM} alpine:{n:3.20} {k:AS} base
- {k:RUN} apk {k:add} curl && echo {s:"$HOME"} # not a comment
+ {k:RUN} apk add curl && echo {s:"$HOME"} # not a comment
  {k:ENV} PATH=/usr/bin:{v:${PATH}}
+ {k:copy} . /app
 == INI
  {c:; comment}
  {t:[core]}
@@ -1864,6 +1889,39 @@ void undo() {
     require(fce::git_apply_lines(tab, wkey, {0}, 0) == 0 && fce::git_apply_lines(tab, wkey, {0}, 2) == 0,
             "lines of a diff ignoring whitespace are neither staged nor discarded");
     check("discard lines", [&] { return fce::git_apply_lines(tab, key, {row}, 2); });
+  }
+  // Under diff rules a hunk with unimportant lines (hidden in the app) is still git's hunk: staging it stages them too.
+  {
+    write(dir / "rules.swift", "func area() -> Int {\n  let w = width\n  return w * height // area\n}\n");
+    world.run(dir, {"add", "rules.swift"});
+    world.run(dir, {"commit", "-q", "-m", "Rules"});
+    write(dir / "rules.swift", "func area() -> Int {\n    let w = width\n  return w * height * scale // the area\n}\n");
+    wait_change("rules.swift");
+    fce::GitDiffRuleSet set;
+    set.name     = "All other files";
+    set.leading  = true;
+    set.comments = true;
+    fce::GitDiffDetailOptions options;
+    options.rules = {set};
+    fce::git_set_diff_detail(options);
+    fce::GitDiffQuery query;
+    query.kind = 1;
+    query.path = "rules.swift";
+    auto key   = fce::git_request_diff(tab, query);
+    settle([&] { return fce::git_diff(tab, key).loaded && !fce::git_diff(tab, key).lines.empty(); }, "the diff loads under the rules");
+    auto    doc = fce::git_diff(tab, key);
+    int64_t header = -1;
+    int     quiet  = 0;
+    for (size_t i = 0; i < doc.lines.size(); ++i) {
+      if (doc.lines[i].kind == 4 && header < 0) header = int64_t(i);
+      if ((doc.lines[i].kind == 1 || doc.lines[i].kind == 2) && (doc.lines[i].flags & 1)) ++quiet;
+    }
+    require(header >= 0 && quiet == 2, "the reindented pair is unimportant: " + std::to_string(quiet));
+    require(finish(fce::git_apply_lines(tab, key, {header}, 0), "stage a hunk with unimportant lines").ok, "the hunk stages");
+    const auto staged = world.run(dir, {"diff", "--cached", "--", "rules.swift"});
+    require(staged.find("+    let w = width") != std::string::npos && staged.find("* scale") != std::string::npos, "the whole hunk is staged: " + staged);
+    fce::git_set_diff_detail({});
+    world.run(dir, {"reset", "-q", "--hard"});
   }
   // Stashes: push with an untracked file and a staged change, pop, drop, apply.
   write(dir / "README.md", "# Project\n\nThird line.\n");

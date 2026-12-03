@@ -8,7 +8,7 @@
   "strings": [
     {"open": "```", "close": "```", "multiline": true, "line_start": true, "close_line_start": true},
     {"open": "~~~", "close": "~~~", "multiline": true, "line_start": true, "close_line_start": true},
-    {"open": "`", "close": "`"}
+    {"prefix": "", "delimiter": {"chars": "`", "min": 1, "max": 16}, "open": "", "close": "", "suffix": "", "closed_on_line": true}
   ],
   "line_rules": [
     {"prefix": "#", "category": "keyword", "need_space": true}

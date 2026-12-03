@@ -12,5 +12,6 @@
   ],
   "variable": "$",
   "heredoc": true,
-  "keywords": ["add", "arg", "as", "cmd", "copy", "entrypoint", "env", "expose", "from", "healthcheck", "label", "maintainer", "onbuild", "run", "shell", "stopsignal", "user", "volume", "workdir"]
+  "keywords": ["as"],
+  "line_keywords": ["add", "arg", "cmd", "copy", "entrypoint", "env", "expose", "from", "healthcheck", "label", "maintainer", "onbuild", "run", "shell", "stopsignal", "user", "volume", "workdir"]
 }

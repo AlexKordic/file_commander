@@ -100,6 +100,41 @@ final class GitDiffPresentationTests: XCTestCase {
     XCTAssertTrue(partial.diffRules[0].comments)
   }
 
+  /// Inside an important pair, a mark the rules call unimportant is drawn gray, the important one in the removed line's red.
+  func testUnimportantMarksAreDrawnGray() throws {
+    var d = GitDiff()
+    d.version = 1
+    var removed = line(.removed, 1, 0, "WWWWWW WWWWWW")
+    removed.markCount = 2
+    d.lines = [line(.hunkHeader, 0, 0, "@@ -1 +1 @@"), removed]
+    d.runs = [GitDiffRun(start: 0, length: 6), GitDiffRun(start: 7, length: 6, flags: GitDiffRun.unimportant)]
+    let view = GitDiffLinesView()
+    view.show(d, query: GitDiffQuery())
+    let width = 400, height = Int(view.height(forWidth: CGFloat(width)).rounded(.up))
+    view.frame = NSRect(x: 0, y: 0, width: width, height: height)
+    let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                             hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+    let cg = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+    cg.translateBy(x: 0, y: CGFloat(height))
+    cg.scaleBy(x: 1, y: -1)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: cg, flipped: true)
+    NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { view.draw(view.bounds) }
+    NSGraphicsContext.restoreGraphicsState()
+    let metrics = GitTextMetrics(view.font)
+    let textX = (CGFloat(3) * metrics.charWidth + 8) * 2 + metrics.charWidth * 2
+    let rows = Int(view.lineHeight) + 3..<Int(view.lineHeight * 2) - 3
+    // The average redness (red over green) behind a stretch of columns.
+    func redness(_ columns: Range<Int>) -> CGFloat {
+      var sum: CGFloat = 0, count: CGFloat = 0
+      for x in Int(textX + metrics.charWidth * CGFloat(columns.lowerBound)) + 1..<Int(textX + metrics.charWidth * CGFloat(columns.upperBound)) - 1 {
+        for y in rows { if let c = rep.colorAt(x: x, y: y) { sum += c.redComponent - c.greenComponent; count += 1 } }
+      }
+      return sum / max(count, 1)
+    }
+    XCTAssertGreaterThan(redness(0..<6), redness(7..<13) + 0.05, "the unimportant mark is grayer than the important one")
+  }
+
   /// An unimportant line is drawn with a fainter tint and its text quieter than an important one.
   func testUnimportantLinesAreDrawnQuieter() throws {
     var d = GitDiff()

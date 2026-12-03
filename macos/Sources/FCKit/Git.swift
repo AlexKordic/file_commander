@@ -633,6 +633,9 @@ public extension Engine {
     }
   }
 
+  /// The language the diffs color a file in, by its name; empty for none.
+  func gitLanguage(for path: String) -> String { String(fce.git_language_for(std.string(path))) }
+
   /// A pattern tried on a sample line: whether it compiles, and the UTF-8 byte ranges it matches.
   func gitCheckDiffPattern(_ pattern: String, sample: String) -> GitPatternCheck {
     let c = fce.git_check_diff_pattern(std.string(pattern), std.string(sample))
