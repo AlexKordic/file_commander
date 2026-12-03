@@ -247,6 +247,15 @@ class GitDiffCanvas: NSView {
           if style.bold || style.italic, let font = attributes[.font] as? NSFont {
             attributed.addAttribute(.font, value: styled(font, bold: style.bold, italic: style.italic), range: range)
           }
+          // On a mark the syntax color doesn't read on (a dark theme's comment green on the added mark), the marked characters keep
+          // the plain text color.
+          guard marking, let markColor, let plain = attributes[.foregroundColor] as? NSColor else { return }
+          for mark in marks where mark.start < run.end && mark.end > run.start {
+            let behind = mark.flags & GitDiffRun.unimportant != 0 ? quietMarkColor ?? markColor : markColor
+            guard Self.contrast(style.color, behind) < Self.minimumContrast else { continue }
+            let from = max(Int(mark.start), Int(run.start), start) - start, to = min(Int(mark.end), Int(run.end), end) - start
+            if to > from { attributed.addAttribute(.foregroundColor, value: plain, range: NSRange(location: from, length: to - from)) }
+          }
         }
       }
       if marking, let markColor {
@@ -259,6 +268,20 @@ class GitDiffCanvas: NSView {
       attributed.draw(at: NSPoint(x: x, y: rowY))
     }
     NSGraphicsContext.restoreGraphicsState()
+  }
+
+  /// The least contrast a syntax color must have on a mark to be drawn on it (WCAG's minimum for large text).
+  static let minimumContrast: CGFloat = 3
+
+  /// The WCAG contrast ratio of two colors, as drawn in the current appearance (alpha left aside).
+  static func contrast(_ a: NSColor, _ b: NSColor) -> CGFloat {
+    func luminance(_ color: NSColor) -> CGFloat? {
+      guard let c = color.usingColorSpace(.sRGB) else { return nil }
+      func linear(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+      return 0.2126 * linear(c.redComponent) + 0.7152 * linear(c.greenComponent) + 0.0722 * linear(c.blueComponent)
+    }
+    guard let la = luminance(a), let lb = luminance(b) else { return 21 }
+    return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
   }
 
   private var styledFonts: [String: NSFont] = [:]
