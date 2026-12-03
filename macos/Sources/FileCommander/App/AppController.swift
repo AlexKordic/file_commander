@@ -207,6 +207,10 @@ final class AppController {
         preferences.paneSplit = presentation.paneSplit
         preferences.optionAsAlt = presentation.optionAsAlt
         preferences.compose = presentation.compose
+        if let margin = presentation.scrollMargin { preferences.scrollMargin = min(10, max(0, margin)) }
+        if let git = presentation.git, let applied = try? TutorialPresentation.applying(git: git, to: preferences.git) {
+          preferences.git = applied
+        }
       }
     }
     sidebarVisible = preferences.sidebarShown ? .all : .detailOnly

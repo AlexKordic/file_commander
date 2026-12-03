@@ -625,12 +625,16 @@ final class ListingCell: NSTableCellView {
       label.font = theme.nsFont("listing.meta")
       labelColor = theme.nsColor("listing.date")
     default:
-      label.stringValue = row.owner.isEmpty ? "" : "\(row.owner):\(row.group)"
+      label.stringValue = row.owner.isEmpty ? "" : "\(ListingCell.presentedOwner(row.owner)):\(row.group)"
       label.font = theme.nsFont("listing.meta")
       labelColor = theme.nsColor("listing.date")
     }
     applyColors()
   }
+
+  /// A tutorial recording is published, so the account's own name shows as "you" in the owner column.
+  static let isRecording = CommandLine.arguments.contains("--record-session")
+  static func presentedOwner(_ owner: String) -> String { isRecording && owner == NSUserName() ? "you" : owner }
 
   static let dateFormatter: DateFormatter = {
     let f = DateFormatter()

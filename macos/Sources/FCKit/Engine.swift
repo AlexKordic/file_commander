@@ -80,6 +80,8 @@ public final class Engine {
   }
 
   public var profileDirectory: String { String(fce.profile_dir()) }
+  /// The profile and settings file, without starting the engine (for headless commands).
+  public static var profileDirectory: String { String(fce.profile_dir()) }
 
   // MARK: Draining
 

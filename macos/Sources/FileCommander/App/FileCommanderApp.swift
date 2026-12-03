@@ -9,7 +9,10 @@ struct FileCommanderApp: App {
   private let app = AppController.shared
 
   init() {
-    AppController.shared.start(arguments: Array(CommandLine.arguments.dropFirst()))
+    let arguments = Array(CommandLine.arguments.dropFirst())
+    // A headless command for `tutorial_media publish`: it never starts the engine or opens a window.
+    if arguments.contains("--export-presentation") { exit(TutorialPresentation.export(arguments: arguments)) }
+    AppController.shared.start(arguments: arguments)
   }
 
   var body: some Scene {
