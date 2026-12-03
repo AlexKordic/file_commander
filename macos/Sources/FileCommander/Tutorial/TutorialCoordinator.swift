@@ -295,6 +295,7 @@ final class TutorialCoordinator: ExplainerHost {
     app.glob = nil
     if closeTabs {
       app.engine.closeTutorialTabs()
+      closeTutorialGitTabs()
       world.remove()
     }
     try? FileManager.default.removeItem(at: resumeURL)
@@ -324,6 +325,16 @@ final class TutorialCoordinator: ExplainerHost {
     return s
   }
 
+  /// Closes the Git view's tabs on the demo world's repositories. The engine keeps Git tabs in the profile, but the
+  /// world is removed after every lesson and built again for the next.
+  private func closeTutorialGitTabs(all: Bool = false) {
+    func plain(_ path: String) -> String { path.hasPrefix("/private/") ? String(path.dropFirst("/private".count)) : path }
+    let root = plain(world.root.standardizedFileURL.path) + "/"
+    for tab in app.git.tabs where all || plain(URL(fileURLWithPath: tab.path).standardizedFileURL.path).hasPrefix(root) {
+      app.git.close(tab.id)
+    }
+  }
+
   func prepare(_ script: ExplainerScript) async throws {
     if script.needs("idle_queue"), let job = app.engine.runningJob, !startedJobs.contains(job.id) {
       throw ExplainerFailure(script: script.id, step: 0,
@@ -340,6 +351,10 @@ final class TutorialCoordinator: ExplainerHost {
     app.glob = nil
     // Each editor explainer starts with a new Fresh session, without old unsaved buffers.
     if script.needs("editor") { stopTutorialEditor(removeHome: true) }
+    // A tab left from an earlier lesson (or a run that stopped) would reopen at launch, before the world exists, fail,
+    // and stay failed when the lesson opens the same repository. A recording's profile is disposable and holds none of
+    // the user's tabs, and a stopped run's world had another folder, so a recording starts with none at all.
+    closeTutorialGitTabs(all: app.isTutorialRecording)
     try world.build()
     if script.needs("editor") { try world.writeFreshConfiguration(options: recordingOptions) }
     if script.needs("git") {
