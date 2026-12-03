@@ -1,633 +1,1057 @@
 WEBVTT
 
 1
-00:00:00.060 --> 00:00:00.638
+00:00:00.042 --> 00:00:00.617
 Panes, tabs, the path bar, the filter, the status line, the toolbar and Help.
 
 2
-00:00:00.638 --> 00:00:03.250
+00:00:00.617 --> 00:00:03.395
 Two panes. Each pane has its own tabs, folder, selection and sort order.
 
 3
-00:00:03.250 --> 00:00:05.859
+00:00:03.395 --> 00:00:06.028
 Tabs. Every pane keeps its own tabs. The graduation cap marks the tutorial's tabs.
 
 4
-00:00:05.859 --> 00:00:08.688
+00:00:06.028 --> 00:00:08.894
 Path bar and filter. Click a folder in the path to go there; type to filter the list.
 
 5
-00:00:08.688 --> 00:00:11.295
+00:00:08.894 --> 00:00:11.562
 Status line. What is selected, how many bytes, and how long the folder took to read.
 
 6
-00:00:11.295 --> 00:00:13.739
+00:00:11.562 --> 00:00:13.997
 The focused pane. Keys go to the pane with the accent line. Switch Pane moves the focus.
 
 7
-00:00:13.739 --> 00:00:16.565
+00:00:13.997 --> 00:00:16.843
 Toolbar and menus. Every command is in the menu bar with its key, and in the command palette.
 
 8
-00:00:16.565 --> 00:00:19.595
+00:00:16.843 --> 00:00:19.911
 Help is always here. The graduation cap, or Help in the palette, explains any feature again.
 
 9
-00:00:20.170 --> 00:00:20.738
+00:00:20.434 --> 00:00:20.990
 Let us explore how to move through folders with the keyboard and the path bar.
 
 10
-00:00:20.738 --> 00:00:22.017
+00:00:20.990 --> 00:00:22.262
 Move the cursor to a folder and press Enter to open it. You can also open folders with a double click.
 
 11
-00:00:22.017 --> 00:00:22.647
+00:00:22.262 --> 00:00:22.891
 Go to the enclosing folder to move up one level. The cursor returns to the folder you just left.
 
 12
-00:00:22.647 --> 00:00:25.057
+00:00:22.891 --> 00:00:25.296
 The path bar shows where you are. Click any folder in the path to jump directly to that level.
 
 13
-00:00:25.057 --> 00:00:25.688
+00:00:25.296 --> 00:00:25.924
 Keep your current pane in place and open the folder under the cursor in the opposite pane.
 
 14
-00:00:25.688 --> 00:00:26.321
+00:00:25.924 --> 00:00:26.566
 The same command works in either direction, so you can arrange a source and destination quickly.
 
 15
-00:00:26.321 --> 00:00:26.949
+00:00:26.566 --> 00:00:27.190
 File Commander watches folders for changes. Refresh also reads the directory again when you need it.
 
 16
-00:00:26.949 --> 00:00:28.345
+00:00:27.190 --> 00:00:29.377
 Page Up and Page Down move through a long list a screen at a time. Home and End jump to its beginning and end.
 
 17
-00:00:28.345 --> 00:00:43.846
-Hold an arrow key to move continuously. The list scrolls to keep the cursor in view.
-
-18
-00:00:43.846 --> 00:00:46.578
+00:00:29.377 --> 00:00:32.191
 Open a zip archive just like a folder to browse its contents. The archive lesson covers extraction and creation.
 
-19
-00:00:47.161 --> 00:00:47.725
+18
+00:00:32.708 --> 00:00:33.266
 Type to show only matching names; Backspace edits; a new folder clears the filter.
 
-20
-00:00:47.725 --> 00:00:50.536
+19
+00:00:33.267 --> 00:00:36.211
 Type to filter. Typing in a list shows only the names containing what you type. Case is ignored.
 
-21
-00:00:50.537 --> 00:00:54.510
+20
+00:00:36.211 --> 00:00:40.222
 Backspace edits it.
 
-22
-00:00:54.510 --> 00:00:57.747
+21
+00:00:40.222 --> 00:00:43.459
 Some keys are commands. Keys bound to commands, such as Space, + and ?, run them instead. Rebind them to filter with them.
 
-23
-00:00:57.748 --> 00:00:58.397
+22
+00:00:43.459 --> 00:00:44.113
 A new folder starts unfiltered.
 
-24
-00:00:58.951 --> 00:00:59.514
+23
+00:00:44.644 --> 00:00:45.200
 Mark items with Space, by pattern, or all at once; commands act on the selection.
 
-25
-00:00:59.514 --> 00:01:02.884
+24
+00:00:45.200 --> 00:00:48.610
 Mark items. Select or Deselect marks the item under the cursor and moves down.
 
-26
-00:01:02.884 --> 00:01:03.512
+25
+00:00:48.610 --> 00:00:49.220
 Deselect All clears it.
 
-27
-00:01:03.512 --> 00:01:04.868
+26
+00:00:49.220 --> 00:00:50.561
 Select by pattern. Every name that matches *.mov. Case is ignored.
 
-28
-00:01:04.868 --> 00:01:06.842
+27
+00:00:50.561 --> 00:00:52.524
 Deselect by pattern. Takes matches out of the selection again.
 
-29
-00:01:06.842 --> 00:01:09.604
+28
+00:00:52.524 --> 00:00:55.312
 Select All respects the filter. With a filter, Select All marks only what you see.
 
-30
-00:01:09.604 --> 00:01:12.626
+29
+00:00:55.312 --> 00:00:58.360
 Commands act on the selection. With nothing selected, they act on the item under the cursor.
 
-31
-00:01:12.626 --> 00:01:15.161
+30
+00:00:58.361 --> 00:01:00.910
 Prefer Finder-style selection?. Settings › General › Selection style: arrow keys select, Command -click adds.
 
-32
-00:01:15.738 --> 00:01:16.306
+31
+00:01:01.426 --> 00:01:01.981
 Open, switch, reorder and close tabs; a tab can show a folder, a server or an archive.
 
-33
-00:01:16.306 --> 00:01:18.605
+32
+00:01:01.981 --> 00:01:04.297
 New tab. New Tab opens a tab beside the current one, in the focused pane.
 
-34
-00:01:18.605 --> 00:01:20.098
+33
+00:01:04.297 --> 00:01:05.824
 Switch tabs. Previous Tab and Next Tab cycle through them; a click works too.
 
-35
-00:01:20.098 --> 00:01:20.745
+34
+00:01:05.824 --> 00:01:06.455
 Close a tab.
 
-36
-00:01:20.745 --> 00:01:23.796
+35
+00:01:06.455 --> 00:01:09.535
 Any kind of place. A tab shows a local folder, an S S H server or an archive. Drag a tab to reorder it.
 
-37
-00:01:24.351 --> 00:01:24.919
+36
+00:01:10.089 --> 00:01:10.653
 Sort by name, size or date, show more columns, use one pane, and resize the panes.
 
-38
-00:01:24.919 --> 00:01:28.129
+37
+00:01:10.653 --> 00:01:13.882
 Sort by size. Click a column header, or use View › Sort By. Again reverses the order.
 
-39
-00:01:28.129 --> 00:01:30.071
+38
+00:01:13.882 --> 00:01:15.826
 Or by date.
 
-40
-00:01:30.072 --> 00:01:32.981
+39
+00:01:15.826 --> 00:01:18.742
 More columns. Show permissions and owner:group, or right-click a column header.
 
-41
-00:01:32.981 --> 00:01:34.940
+40
+00:01:18.742 --> 00:01:20.679
 One pane, full width. Single Pane shows only the focused pane. Again brings both back.
 
-42
-00:01:34.940 --> 00:01:37.568
+41
+00:01:20.679 --> 00:01:23.340
 The other pane is still the destination. The bar above the path says where copies and moves go.
 
-43
-00:01:37.568 --> 00:01:40.040
+42
+00:01:23.340 --> 00:01:25.727
 Switch Pane shows it. Still one pane, full width.
 
-44
-00:01:40.040 --> 00:01:42.664
+43
+00:01:25.727 --> 00:01:28.357
 Resize the panes. Drag the line between them.
 
-45
-00:01:43.215 --> 00:01:43.781
+44
+00:01:28.862 --> 00:01:29.421
 We will copy photos to a backup folder while continuing to use the file manager.
 
-46
-00:01:43.781 --> 00:01:47.136
+45
+00:01:29.421 --> 00:01:32.737
 Select the photos you want to copy. The folder in the other pane becomes the initial destination.
 
-47
-00:01:47.136 --> 00:01:49.748
+46
+00:01:32.737 --> 00:01:35.361
 Before the transfer starts, review exactly which files will be copied and their total size.
 
-48
-00:01:49.748 --> 00:01:53.870
+47
+00:01:35.361 --> 00:01:39.510
 You can change the destination, choose how links are handled, and decide what to do with files that already exist.
 
-49
-00:01:53.870 --> 00:01:55.088
+48
+00:01:39.510 --> 00:01:40.791
 The copy runs as a background job. Its progress appears below the panes, while browsing stays available.
 
-50
-00:01:55.088 --> 00:01:59.728
+49
+00:01:40.791 --> 00:01:45.365
 When you copy the same selection again, Skip Existing keeps files that are already in the backup.
 
-51
-00:01:59.728 --> 00:02:02.954
+50
+00:01:45.366 --> 00:01:48.624
 A copied file is written under a temporary name, then renamed into place when complete. An incomplete copy does not replace a finished file.
 
-52
-00:02:03.517 --> 00:02:04.064
+51
+00:01:49.166 --> 00:01:49.707
 Create a folder, rename files, and move them to the other pane.
 
-53
-00:02:04.064 --> 00:02:06.144
+52
+00:01:49.707 --> 00:01:51.773
 New folder.
 
-54
-00:02:06.144 --> 00:02:09.069
+53
+00:01:51.773 --> 00:01:54.691
 Rename. Rename works on one item or on the whole selection.
 
-55
-00:02:09.069 --> 00:02:12.353
+54
+00:01:54.691 --> 00:01:57.930
 Move to the other pane. Within one disk a move is a rename; across disks File Commander copies first, then removes.
 
-56
-00:02:12.910 --> 00:02:13.471
+55
+00:01:58.478 --> 00:01:59.033
 Delete asks first and is permanent; links go, not what they point to.
 
-57
-00:02:13.471 --> 00:02:17.783
+56
+00:01:59.033 --> 00:02:03.386
 Delete is permanent. There is no trash. File Commander lists what it will delete and asks first.
 
-58
-00:02:17.783 --> 00:02:19.741
+57
+00:02:03.386 --> 00:02:05.321
 Links go, not what they point to. Deleting latest-photos removes the link; photos/2026 stays.
 
-59
-00:02:19.741 --> 00:02:21.757
+58
+00:02:05.321 --> 00:02:07.314
 Folders too. A folder is deleted from the inside out, as a background job.
 
-60
-00:02:22.342 --> 00:02:22.898
+59
+00:02:07.853 --> 00:02:08.401
 Put the selected names or full paths on the clipboard, in the order you see them.
 
-61
-00:02:22.898 --> 00:02:26.010
+60
+00:02:08.401 --> 00:02:11.541
 Copy paths. Copy Paths puts the selected full paths on the clipboard, one per line.
 
-62
-00:02:26.010 --> 00:02:26.641
+61
+00:02:11.541 --> 00:02:12.156
 Or just the names.
 
-63
-00:02:26.641 --> 00:02:29.183
+62
+00:02:12.156 --> 00:02:14.664
 In the order you see. Sort by size first, and the clipboard lists the photos by size.
 
-64
-00:02:29.736 --> 00:02:30.296
+63
+00:02:15.176 --> 00:02:15.725
 Search names below a folder and show a result in the pane.
 
-65
-00:02:30.296 --> 00:02:33.628
+64
+00:02:15.726 --> 00:02:19.083
 Find files by name. Find searches below the current folder. * and ? work; case is ignored.
 
-66
-00:02:33.629 --> 00:02:35.662
+65
+00:02:19.083 --> 00:02:21.136
 Show it in the pane. Show in Pane opens the folder with the cursor on the file.
 
-67
-00:02:36.242 --> 00:02:36.791
+66
+00:02:21.657 --> 00:02:22.209
 Browse a zip, copy files out, extract a compressed tar, open any file as an archive, open an encrypted one, and create a zip.
 
-68
-00:02:36.791 --> 00:02:39.106
+67
+00:02:22.209 --> 00:02:24.642
 Archives open like folders. Open on a .zip file browses it, read-only.
 
-69
-00:02:39.106 --> 00:02:41.322
+68
+00:02:24.643 --> 00:02:26.815
 Copy files out. Copy works as anywhere else.
 
-70
-00:02:41.322 --> 00:02:44.981
+69
+00:02:26.815 --> 00:02:30.491
 Read-only. Changing files inside an archive is refused; copy them out first.
 
-71
-00:02:44.981 --> 00:02:52.973
+70
+00:02:30.491 --> 00:02:38.509
 Compressed tars ask first. Listing a .tar.gz reads all of it, so Enter offers to extract it in one pass.
 
-72
-00:02:52.973 --> 00:02:55.195
+71
+00:02:38.510 --> 00:02:40.787
 Open any file as an archive. A .docx is a zip inside; Open as Archive browses it.
 
-73
-00:02:55.195 --> 00:02:59.150
+72
+00:02:40.787 --> 00:02:44.672
 Encrypted archives ask for the password. When a file's data is read; File Commander remembers it until you quit.
 
-74
-00:02:59.150 --> 00:03:13.800
+73
+00:02:44.672 --> 00:02:59.325
 Make an archive. Copy to a destination named .zip, .7z or .tar.gz, and File Commander creates that archive.
 
-75
-00:03:13.800 --> 00:03:15.871
+74
+00:02:59.325 --> 00:03:01.384
 And it opens like a folder.
 
+75
+00:03:01.904 --> 00:03:02.444
+Enter on a file opens it, or the selected files, in its default app when Settings › Apps has that app on; a file type can go to the editor instead.
+
 76
-00:03:16.463 --> 00:03:17.011
-Jobs run in order while you work; Activity shows them; errors are recorded, not fatal.
+00:03:02.444 --> 00:03:05.568
+Enter opens files. Select photos and press Enter: each file goes to its default app, here Preview.
 
 77
-00:03:17.011 --> 00:03:19.133
-Everything runs in the background. Start a copy and keep working. Jobs run one at a time, in order.
+00:03:05.568 --> 00:03:10.001
+Only apps you allow. An app that is off in Settings › Apps asks first; Terminal would run the file.
 
 78
-00:03:19.133 --> 00:03:23.103
-Queue another. A second copy waits for the first.
+00:03:10.001 --> 00:03:13.654
+The list. Settings › Apps lists the default apps on this Mac with their file types; each type has its own switch.
 
 79
-00:03:23.103 --> 00:03:24.646
-Keep browsing. The panes stay responsive while jobs run.
+00:03:13.654 --> 00:03:16.338
+Or the editor. A file type can go to the editor instead; F four always does. Here Loo ah scripts go there.
 
 80
-00:03:24.646 --> 00:03:28.145
-The Activity window. Every job, its progress and details; pause, resume, cancel or dismiss.
+00:03:16.860 --> 00:03:17.407
+Jobs run in order while you work; Activity shows them; errors are recorded, not fatal.
 
 81
-00:03:28.145 --> 00:03:30.771
-Errors don't stop a job. photos/2025 holds a file nobody can read: the copy records it and goes on.
+00:03:17.407 --> 00:03:19.439
+Everything runs in the background. Start a copy and keep working. Jobs run one at a time, in order.
 
 82
-00:03:30.771 --> 00:03:33.554
-The Errors window lists them all.
+00:03:19.439 --> 00:03:23.306
+Queue another. A second copy waits for the first.
 
 83
-00:03:33.554 --> 00:03:34.799
-Clear them when you are done.
+00:03:23.306 --> 00:03:24.862
+Keep browsing. The panes stay responsive while jobs run.
 
 84
-00:03:35.385 --> 00:03:37.529
-Limit how fast copies run, and change it while a copy is running.
+00:03:24.862 --> 00:03:28.380
+The Activity window. Every job, its progress and details; pause, resume, cancel or dismiss.
 
 85
-00:03:37.529 --> 00:03:40.768
-Change the speed while it runs. Transfer Speed limits copies, moves between disks and S S H transfers.
+00:03:28.380 --> 00:03:31.000
+Errors don't stop a job. photos/2025 holds a file nobody can read: the copy records it and goes on.
 
 86
-00:03:40.768 --> 00:03:44.795
-The copy slows down at once. Even in the middle of a file.
+00:03:31.000 --> 00:03:33.766
+The Errors window lists them all.
 
 87
-00:03:44.795 --> 00:03:47.971
-For now or for good. Turn off Keep for future sessions to limit only until you quit.
+00:03:33.766 --> 00:03:35.026
+Clear them when you are done.
 
 88
-00:03:48.547 --> 00:03:51.811
-Pausing holds the whole queue; resume continues; cancel keeps what was copied.
+00:03:35.552 --> 00:03:37.572
+Limit how fast copies run, and change it while a copy is running.
 
 89
-00:03:51.811 --> 00:03:53.161
-Pause. Pause holds the job between two reads.
+00:03:37.572 --> 00:03:40.800
+Change the speed while it runs. Transfer Speed limits copies, moves between disks and S S H transfers.
 
 90
-00:03:53.161 --> 00:04:02.123
-Queued jobs wait. Jobs run one at a time, so a paused job holds the queue.
+00:03:40.800 --> 00:03:44.815
+The copy slows down at once. Even in the middle of a file.
 
 91
-00:04:02.123 --> 00:04:03.441
-Cancel keeps what is done. Finished files stay; cancelling is not an undo.
+00:03:44.815 --> 00:03:47.992
+For now or for good. Turn off Keep for future sessions to limit only until you quit.
 
 92
-00:04:03.441 --> 00:04:04.016
-The next job starts. The queued copy runs now.
+00:03:48.525 --> 00:03:51.693
+Pausing holds the whole queue; resume continues; cancel keeps what was copied.
 
 93
-00:04:04.553 --> 00:04:05.110
-Bookmark folders, servers and archives, and open them from the sidebar.
+00:03:51.693 --> 00:03:52.997
+Pause. Pause holds the job between two reads.
 
 94
-00:04:05.110 --> 00:04:05.697
-Bookmark a folder. Bookmark This Folder adds the focused pane’s folder to the sidebar.
+00:03:52.997 --> 00:04:01.927
+Queued jobs wait. Jobs run one at a time, so a paused job holds the queue.
 
 95
-00:04:05.697 --> 00:04:08.138
-Open the sidebar. Show the sidebar to use your bookmarked folders.
+00:04:01.927 --> 00:04:03.240
+Cancel keeps what is done. Finished files stay; cancelling is not an undo.
 
 96
-00:04:08.138 --> 00:04:09.505
-Open a bookmark. Click it to open it in the focused pane.
+00:04:03.240 --> 00:04:03.851
+The next job starts. The queued copy runs now.
 
 97
-00:04:09.505 --> 00:04:12.329
-Servers and archives too. Right-click a bookmark to open it in either pane or a new tab, or to remove it.
+00:04:04.402 --> 00:04:04.960
+Bookmark folders, servers and archives, and open them from the sidebar.
 
 98
-00:04:12.894 --> 00:04:13.450
-Connect to a server, browse it, upload a folder, and watch it refresh.
+00:04:04.960 --> 00:04:05.518
+Bookmark a folder. Bookmark This Folder adds the focused pane’s folder to the sidebar.
 
 99
-00:04:13.451 --> 00:04:24.193
-Connect to a server. S S H locations open in a tab. The server needs only Python 3.
+00:04:05.518 --> 00:04:08.066
+Open the sidebar. Show the sidebar to use your bookmarked folders.
 
 100
-00:04:24.193 --> 00:04:27.008
-A demo server. It runs File Commander's real remote agent on your Mac instead of over the network.
+00:04:08.066 --> 00:04:09.424
+Open a bookmark. Click it to open it in the focused pane.
 
 101
-00:04:27.008 --> 00:04:30.215
-Upload a folder. Copy works between local and remote tabs, and between two servers.
+00:04:09.424 --> 00:04:12.244
+Servers and archives too. Right-click a bookmark to open it in either pane or a new tab, or to remove it.
 
 102
-00:04:30.215 --> 00:04:33.264
-It refreshes by itself. The active S S H tab is checked every three seconds.
+00:04:12.779 --> 00:04:13.331
+Connect to a server, browse it, upload a folder, and watch it refresh.
 
 103
-00:04:33.264 --> 00:04:36.752
-Your own servers. Hosts, users, keys and jump hosts come from ~/.ssh/config. Passwords are asked in a sheet.
+00:04:13.331 --> 00:04:23.813
+Connect to a server. S S H locations open in a tab. The server needs only Python 3.
 
 104
-00:04:37.324 --> 00:04:37.877
-Fresh shares File Commander’s window and keeps its own tabs and unsaved text.
+00:04:23.813 --> 00:04:26.677
+A demo server. It runs File Commander's real remote agent on your Mac instead of over the network.
 
 105
-00:04:37.877 --> 00:04:38.756
-Open a file in Fresh to replace the file panes with the editor. The file opens as an editor tab.
+00:04:26.677 --> 00:04:29.823
+Upload a folder. Copy works between local and remote tabs, and between two servers.
 
 106
-00:04:38.756 --> 00:04:41.202
-Edit normally with syntax colors, search, and multiple cursors. File Commander leaves the lifetime of editor tabs to Fresh.
+00:04:29.823 --> 00:04:32.876
+It refreshes by itself. The active S S H tab is checked every three seconds.
 
 107
-00:04:41.202 --> 00:04:41.942
-Press F ten to return to the file panes. Switching back keeps the editor session running.
+00:04:32.876 --> 00:04:36.344
+Your own servers. Hosts, users, keys and jump hosts come from ~/.ssh/config. Passwords are asked in a sheet.
 
 108
-00:04:41.942 --> 00:04:44.412
-Return to the editor and your unsaved changes are still there. Switching views hides the editor without closing its tabs.
+00:04:36.874 --> 00:04:37.420
+Fresh shares File Commander’s window and keeps its own tabs and unsaved text.
 
 109
-00:04:44.959 --> 00:04:45.506
-F four turns the window into the editor: Fresh's menus in the menu bar, tabs, the command palette and the file sidebar.
+00:04:37.420 --> 00:04:38.230
+Open a file in Fresh to replace the file panes with the editor. The file opens as an editor tab.
 
 110
-00:04:45.506 --> 00:04:47.988
-Start a copy first. At 1 mebibytes/s it is still running when the editor opens.
+00:04:38.230 --> 00:04:40.679
+Edit normally with syntax colors, search, and multiple cursors. File Commander leaves the lifetime of editor tabs to Fresh.
 
 111
-00:04:47.989 --> 00:04:50.795
-One window. The editor takes the place of the panes; Fresh edits, the window draws its tabs and status bar.
+00:04:40.679 --> 00:04:41.409
+Press F ten to return to the file panes. Switching back keeps the editor session running.
 
 112
-00:04:50.795 --> 00:04:53.432
-Jobs keep going. The job bar stays below the editor, with its Pause and Cancel buttons.
+00:04:41.409 --> 00:04:43.848
+Return to the editor and your unsaved changes are still there. Switching views hides the editor without closing its tabs.
 
 113
-00:04:53.432 --> 00:04:56.465
-Fresh's menus. While the editor is shown, the menu bar holds its menus, with Command  shortcuts.
+00:04:44.374 --> 00:04:44.927
+Shift+F four names a new file in the folder and opens it in the editor; saving writes it there.
 
 114
-00:04:56.465 --> 00:05:02.195
-Command palette. Shift Command P finds any editor command by name.
+00:04:44.927 --> 00:04:49.094
+A new file. Shift+F four asks for a name, creates the file in this folder and opens it in the editor.
 
 115
-00:05:02.195 --> 00:05:07.875
-Files beside the text. Command B shows the folder in a sidebar.
+00:04:49.094 --> 00:04:50.869
+Write and save. Command S writes it to the folder it was created in.
 
 116
-00:05:07.875 --> 00:05:11.491
-Open another file. Without the > the palette finds files of the folder by name.
+00:04:50.869 --> 00:04:53.202
+In the pane. Back in File Commander, the new file is in the folder.
 
 117
-00:05:11.491 --> 00:05:18.218
-Files or the editor. The switch in the toolbar goes back and forth, as F ten does; the panes stay as you left them.
+00:04:53.712 --> 00:04:54.263
+F four turns the window into the editor: Fresh's menus in the menu bar, tabs, the command palette and the file sidebar.
 
 118
-00:05:18.778 --> 00:05:19.333
-Open a file of an S S H tab in the editor; Fresh works on the server and saves there.
+00:04:54.264 --> 00:04:56.645
+Start a copy first. At 1 mebibytes/s it is still running when the editor opens.
 
 119
-00:05:19.333 --> 00:05:30.359
-Edit on a server. Files in an S S H tab open in the editor too.
+00:04:56.645 --> 00:04:59.472
+One window. The editor takes the place of the panes; Fresh edits, the window draws its tabs and status bar.
 
 120
-00:05:30.359 --> 00:05:36.470
-Fresh works on the server. Saving, searching and language servers run there; the status bar names it.
+00:04:59.472 --> 00:05:02.109
+Jobs keep going. The job bar stays below the editor, with its Pause and Cancel buttons.
 
 121
-00:05:36.471 --> 00:05:38.903
-Save on the server. Command S writes the file on the server, over the same connection.
+00:05:02.109 --> 00:05:05.152
+Fresh's menus. While the editor is shown, the menu bar holds its menus, with Command  shortcuts.
 
 122
-00:05:39.450 --> 00:05:40.015
-Paste photo paths into code, then edit every line at once with multiple cursors.
+00:05:05.152 --> 00:05:10.880
+Command palette. Shift Command P finds any editor command by name.
 
 123
-00:05:40.015 --> 00:05:41.532
-Copy the photo paths. Select the photos and Copy Paths.
+00:05:10.881 --> 00:05:16.567
+Files beside the text. Command B shows the folder in a sidebar.
 
 124
-00:05:41.532 --> 00:05:42.319
-Open the code. app.js builds the photo grid.
+00:05:16.567 --> 00:05:20.196
+Open another file. Without the > the palette finds files of the folder by name.
 
 125
-00:05:42.319 --> 00:05:45.031
-Paste them as an array.
+00:05:20.196 --> 00:05:26.963
+Files or the editor. The switch in the toolbar goes back and forth, as F ten does; the panes stay as you left them.
 
 126
-00:05:45.031 --> 00:05:47.193
-Select the common prefix with the mouse.
+00:05:27.495 --> 00:05:28.041
+Open a file of an S S H tab in the editor; Fresh works on the server and saves there.
 
 127
-00:05:47.193 --> 00:05:49.979
-Every line at once. Ctrl+D adds a cursor at the next match.
+00:05:28.041 --> 00:05:38.650
+Edit on a server. Files in an S S H tab open in the editor too.
 
 128
-00:05:49.980 --> 00:05:54.374
-End and Home move every cursor. Quote each name, whatever its length.
+00:05:38.650 --> 00:05:44.743
+Fresh works on the server. Saving, searching and language servers run there; the status bar names it.
 
 129
-00:05:54.952 --> 00:05:56.774
-After upgrading Fresh, restart its backend; unsaved text survives.
+00:05:44.743 --> 00:05:47.154
+Save on the server. Command S writes the file on the server, over the same connection.
 
 130
-00:05:56.774 --> 00:05:58.809
-Restart the backend. A running editor keeps the old Fresh until it restarts.
+00:05:47.679 --> 00:05:48.239
+Paste photo paths into code, then edit every line at once with multiple cursors.
 
 131
-00:05:58.809 --> 00:06:01.462
-Your text is still there. Fresh saved its recovery data before stopping.
+00:05:48.240 --> 00:05:49.760
+Copy the photo paths. Select the photos and Copy Paths.
 
 132
-00:06:02.019 --> 00:06:02.583
-Settings › Editor can show Fresh's own terminal interface in place of the native editor.
+00:05:49.760 --> 00:05:50.541
+Open the code. app.js builds the photo grid.
 
 133
-00:06:02.583 --> 00:06:07.472
-Fresh's own look. Settings › Editor › Show the editor as a terminal runs its terminal interface instead.
+00:05:50.541 --> 00:05:53.284
+Paste them as an array.
 
 134
-00:06:07.473 --> 00:06:09.561
-Same place, same Fresh. It takes the panes' place too, with the same tabs and unsaved text.
+00:05:53.284 --> 00:05:55.421
+Select the common prefix with the mouse.
 
 135
-00:06:09.561 --> 00:06:12.188
-Its own keys. Typing, F-keys and Control keys go to Fresh, ahead of File Commander's menus.
+00:05:55.421 --> 00:05:58.219
+Every line at once. Ctrl+D adds a cursor at the next match.
 
 136
-00:06:12.188 --> 00:06:13.540
-F ten comes back. Fresh's own switch key detaches it, and the panes return.
+00:05:58.219 --> 00:06:02.597
+End and Home move every cursor. Quote each name, whatever its length.
 
 137
-00:06:14.140 --> 00:06:14.704
-Read and edit Markdown with proportional text, larger headings, images and tables, using the available pane width.
+00:06:03.140 --> 00:06:04.946
+After upgrading Fresh, restart its backend; unsaved text survives.
 
 138
-00:06:14.704 --> 00:06:15.502
-Start with Markdown. One file can be read as source or edited as a composed page.
+00:06:04.946 --> 00:06:06.968
+Restart the backend. A running editor keeps the old Fresh until it restarts.
 
 139
-00:06:15.502 --> 00:06:17.716
-Open Compose. The editor palette contains Markdown: Toggle Compose/Preview.
+00:06:06.968 --> 00:06:09.584
+Your text is still there. Fresh saved its recovery data before stopping.
 
 140
-00:06:17.716 --> 00:06:20.115
-Room for the page. Proportional text and larger headings use the available pane width.
+00:06:10.124 --> 00:06:10.677
+Settings › Editor can show Fresh's own terminal interface in place of the native editor.
 
 141
-00:06:20.116 --> 00:06:21.250
-Edit in place. Typing changes the Markdown document while the composed view stays visible.
+00:06:10.677 --> 00:06:15.625
+Fresh's own look. Settings › Editor › Show the editor as a terminal runs its terminal interface instead.
 
 142
-00:06:21.250 --> 00:06:24.067
-Images and tables. Images and measured table cells are part of the document flow.
+00:06:15.625 --> 00:06:17.708
+Same place, same Fresh. It takes the panes' place too, with the same tabs and unsaved text.
 
 143
-00:06:24.067 --> 00:06:24.807
-Back to the files. The editor keeps this document and its unsaved changes.
+00:06:17.708 --> 00:06:20.354
+Its own keys. Typing, F-keys and Control keys go to Fresh, ahead of File Commander's menus.
 
 144
-00:06:25.374 --> 00:06:25.948
-Find any command in the palette, rebind its key, and pick a key preset.
+00:06:20.354 --> 00:06:21.633
+F ten comes back. Fresh's own switch key detaches it, and the panes return.
 
 145
-00:06:25.948 --> 00:06:28.894
-Every command, one search away. The command palette finds commands by any part of their name.
+00:06:22.157 --> 00:06:22.717
+Read and edit Markdown with proportional text, larger headings, images and tables, using the available pane width.
 
 146
-00:06:28.894 --> 00:06:30.457
-Change its key. Select a command, press Control K, then the new key.
+00:06:22.718 --> 00:06:23.516
+Start with Markdown. One file can be read as source or edited as a composed page.
 
 147
-00:06:30.457 --> 00:06:32.648
-The new key works.
+00:06:23.516 --> 00:06:25.919
+Room for the page. Markdown opens composed: proportional text and larger headings use the available pane width.
 
 148
-00:06:32.648 --> 00:06:36.475
-Two presets. Commander keeps the terminal keys; Mac uses Finder’s shortcuts. Settings › Keys lists every key.
+00:06:25.920 --> 00:06:27.076
+Edit in place. Typing changes the Markdown document while the composed view stays visible.
 
 149
-00:06:37.016 --> 00:06:37.557
-Light and dark, colors for both, and a font and size for every element.
+00:06:27.076 --> 00:06:32.876
+Follow a link. Command -click a link: a web page opens in your browser, a Markdown file in the editor.
 
 150
-00:06:37.557 --> 00:06:41.533
-Light or dark. Follow the system, or choose one in Settings › General.
+00:06:32.876 --> 00:06:35.711
+Or a heading on this page. A link to #the-next-small-steps moves the caret to that heading.
 
 151
-00:06:41.533 --> 00:06:43.937
-The theme editor. Every element has a color for light and for dark, and a font and size.
+00:06:35.711 --> 00:06:38.549
+Images and tables. Images and measured table cells are part of the document flow.
 
 152
-00:06:43.937 --> 00:06:49.092
-Bigger names in the list. Changes show at once, in the preview and in the window.
+00:06:38.549 --> 00:06:42.310
+The source. The editor palette has Markdown: Toggle Compose/Preview, for this view.
 
 153
-00:06:49.092 --> 00:06:52.883
-Colors. Pick a color for light and dark, or a system color that follows your accent color.
+00:06:42.310 --> 00:06:43.046
+Back to the files. The editor keeps this document and its unsaved changes.
 
 154
-00:06:52.883 --> 00:06:55.109
-Save, revert or reset. Save keeps it as your own theme; Revert drops the edits.
+00:06:43.584 --> 00:06:44.151
+Find any command in the palette, rebind its key, and pick a key preset.
 
 155
-00:06:55.676 --> 00:06:56.228
-Automate File Commander with Loo ah: a script copies the camera's photos.
+00:06:44.151 --> 00:06:47.105
+Every command, one search away. The command palette finds commands by any part of their name.
 
 156
-00:06:56.228 --> 00:06:57.996
-Scripts drive File Commander. A Loo ah script runs commands, presses keys and waits for jobs.
+00:06:47.105 --> 00:06:48.687
+Change its key. Select a command, press Control K, then the new key.
 
 157
-00:06:57.996 --> 00:07:00.725
-Run Loo ah Script. Runs it with fc run, in a terminal window. This one copies every photo to the backup.
+00:06:48.687 --> 00:06:50.871
+The new key works.
 
 158
-00:07:00.725 --> 00:07:03.752
+00:06:50.871 --> 00:06:54.674
+Two presets. Commander keeps the terminal keys; Mac uses Finder’s shortcuts. Settings › Keys lists every key.
+
+159
+00:06:55.224 --> 00:06:55.785
+Light and dark, colors for both, and a font and size for every element.
+
+160
+00:06:55.785 --> 00:06:59.806
+Light or dark. Follow the system, or choose one in Settings › General.
+
+161
+00:06:59.807 --> 00:07:02.179
+The theme editor. Every element has a color for light and for dark, and a font and size.
+
+162
+00:07:02.179 --> 00:07:07.367
+Bigger names in the list. Changes show at once, in the preview and in the window.
+
+163
+00:07:07.367 --> 00:07:11.214
+Colors. Pick a color for light and dark, or a system color that follows your accent color.
+
+164
+00:07:11.214 --> 00:07:13.483
+Save, revert or reset. Save keeps it as your own theme; Revert drops the edits.
+
+165
+00:07:14.021 --> 00:07:14.560
+Automate File Commander with Loo ah: a script copies the camera's photos.
+
+166
+00:07:14.561 --> 00:07:16.328
+Scripts drive File Commander. A Loo ah script runs commands, presses keys and waits for jobs.
+
+167
+00:07:16.328 --> 00:07:19.010
+Run Loo ah Script. Runs it with fc run, in a terminal window. This one copies every photo to the backup.
+
+168
+00:07:19.010 --> 00:07:22.014
 The scripting guide. doc/scripting.md describes the API, events and the state table.
+
+169
+00:07:22.546 --> 00:07:23.103
+Tabs, folders, selections and filters come back after a quit.
+
+170
+00:07:23.103 --> 00:07:24.758
+Leave it as it is. Select some photos and filter the list.
+
+171
+00:07:24.758 --> 00:07:25.890
+Quit and open again. File Commander saves where you are every half second.
+
+172
+00:07:27.831 --> 00:07:31.615
+Everything is back. Tabs, folders, selections, filters, sort order and the layout.
+
+173
+00:07:32.169 --> 00:07:32.716
+A real crash in the middle of a copy: what comes back, and how the copy continues.
+
+174
+00:07:32.716 --> 00:07:41.292
+A long copy. Every copy is journaled on disk before it starts.
+
+175
+00:07:41.292 --> 00:07:42.679
+Now File Commander is killed. sig kill: no warning, no chance to save.
+
+176
+00:07:44.639 --> 00:07:47.454
+Back where you were. The tabs came back, and the copy is waiting, paused.
+
+177
+00:07:47.455 --> 00:07:48.873
+Resume checks first. File Commander makes sure the files didn’t change, then continues file by file.
+
+178
+00:07:48.873 --> 00:07:51.909
+Nothing was lost. Finished files were kept; the interrupted one was copied again.
+
+179
+00:07:52.463 --> 00:07:53.017
+Files, the editor and Git share one window; Git shows the repository of the focused folder.
+
+180
+00:07:53.017 --> 00:07:55.236
+Three faces of one window. Files, the editor and Git: the switch in the toolbar shows one at a time.
+
+181
+00:07:55.236 --> 00:07:58.282
+The repository you are in. Show Git opens the repository of the focused folder.
+
+182
+00:07:58.283 --> 00:08:00.677
+One tab per repository. Repositories stay open in tabs, as folders do in a pane.
+
+183
+00:08:00.677 --> 00:08:02.290
+And back again. The same key returns to the files, exactly as you left them.
+
+184
+00:08:02.290 --> 00:08:05.656
+Or click. The switch goes to any of the three.
+
+185
+00:08:06.200 --> 00:08:07.042
+The history with its graph, a commit page with its files and diffs, and moving around by keyboard.
+
+186
+00:08:07.042 --> 00:08:09.678
+Every commit, with its graph. Branches are lanes; labels name the branches and tags on a commit.
+
+187
+00:08:09.678 --> 00:08:12.543
+Branches, remotes and tags. Click one to go to its commit.
+
+188
+00:08:12.543 --> 00:08:14.941
+A commit, file by file. Its message and author, then its files with their diffs.
+
+189
+00:08:14.942 --> 00:08:18.520
+Move along the graph. Go to the parent, and back again.
+
+190
+00:08:18.521 --> 00:08:21.207
+The checked-out commit and the working tree. Go to HEAD; Go to Working Tree shows what is not committed yet.
+
+191
+00:08:21.208 --> 00:08:24.089
+What File Commander ran. Every git command, with its output, in the command log.
+
+192
+00:08:24.090 --> 00:08:26.184
+Reading diffs. Unified or side by side, and Pin keeps a file's diff as a page of its own, in a tab over this area.
+
+193
+00:08:26.184 --> 00:08:28.268
+What changed inside a line. The changed characters are marked, and the text has the colors of the Editor's theme.
+
+194
+00:08:28.268 --> 00:08:30.963
+Unimportant differences. Settings › Git › Diff Rules say what doesn't matter; Ignore Unimportant Differences hides it.
+
+195
+00:08:30.963 --> 00:08:33.373
+Folded merges. A merge shows as one row; → unfolds the branch it brought in, and View › Unfold All Merges keeps them open.
+
+196
+00:08:33.909 --> 00:08:34.953
+The Changes page: unfold a file to read its diff, stage it, write the message and commit.
+
+197
+00:08:34.953 --> 00:08:37.391
+What is not committed yet. The message box, then the working directory, untracked and staged files.
+
+198
+00:08:37.391 --> 00:08:40.288
+Unfold a file to read its diff. Its changes appear right under its row.
+
+199
+00:08:40.288 --> 00:08:42.903
+Stage what belongs in the commit. Stage moves the file to Staged Files.
+
+200
+00:08:42.903 --> 00:08:48.274
+Write the message. The first line is the subject; guides show where to keep it short.
+
+201
+00:08:48.274 --> 00:08:51.887
+Commit. The button commits the staged file; Amend and the forms without hooks are under its arrow.
+
+202
+00:08:51.887 --> 00:08:54.607
+Everything at once. Stage Everything, and Unstage Everything again.
+
+203
+00:08:54.607 --> 00:08:57.254
+More ways. Stage by Pattern (+) and Unstage by Pattern (−), Commit with Options for signing, sign-off or another author, Edit Staged Version on a staged file.
+
+204
+00:08:57.798 --> 00:08:58.714
+Create a branch, check out another, and merge one into the current branch; every sheet shows its git command.
+
+205
+00:08:58.715 --> 00:09:04.376
+A new branch. It starts at the selected commit, or at HEAD; the sheet shows the git command it will run.
+
+206
+00:09:04.377 --> 00:09:08.685
+Check out another branch. Pick it by name; the branch button in the toolbar does the same.
+
+207
+00:09:08.685 --> 00:09:15.535
+Merge a branch into the current one. Fast-forward when possible, or always a merge commit; the sheet says which.
+
+208
+00:09:16.076 --> 00:09:16.811
+Send your commits to the remote and bring others in; progress shows below, with Cancel.
+
+209
+00:09:16.811 --> 00:09:20.682
+One commit the remote doesn't have. Push sends it; the toolbar counts what there is to send and to receive.
+
+210
+00:09:20.682 --> 00:09:26.129
+Fetch and pull. Fetch reads what is new on every remote; Pull brings it into the current branch.
+
+211
+00:09:26.635 --> 00:09:27.568
+Stash uncommitted changes to get a clean working tree, and pop them back when you return.
+
+212
+00:09:27.569 --> 00:09:29.660
+Put the work aside. Stash takes every change, untracked files too, and leaves the working tree clean.
+
+213
+00:09:29.660 --> 00:09:31.849
+It waits in the References panel. Select it to see its changes; its menu applies, pops or drops it.
+
+214
+00:09:31.849 --> 00:09:33.925
+And back again. Pop applies the newest stash and removes it.
+
+215
+00:09:34.464 --> 00:09:35.532
+A merge stopped on a conflict: take one side in the merge editor, save, and commit the merge.
+
+216
+00:09:35.532 --> 00:09:37.941
+A merge stopped. Both branches changed the same line; the banner says what is going on.
+
+217
+00:09:37.941 --> 00:09:42.282
+The merge editor. Each conflict with both sides; take one, both, or write the result. What merged by itself is shown too, to overrule.
+
+218
+00:09:42.282 --> 00:09:44.887
+Save and stage. The file is written and marked resolved.
+
+219
+00:09:44.887 --> 00:09:46.858
+Commit the merge. The message git prepared is in the box; the button finishes the merge.
+
+220
+00:09:47.400 --> 00:09:48.371
+Squash a commit into its parent, edit messages, move, drop, revert, cherry-pick and reset.
+
+221
+00:09:48.371 --> 00:09:53.235
+Squash into its parent. The two commits become one; the messages are joined for you to edit.
+
+222
+00:09:53.235 --> 00:09:55.329
+Undo. Every action can be undone: the two commits are back.
+
+223
+00:09:55.329 --> 00:09:57.394
+Redo. And done again.
+
+224
+00:09:57.394 --> 00:10:00.531
+Recent Actions. What was done here, with Undo back to any point.
+
+225
+00:10:00.532 --> 00:10:02.971
+And more. The commit menu edits messages and contents, moves and drops commits, reverts, cherry-picks and resets.
+
+226
+00:10:03.503 --> 00:10:04.508
+Rebase onto another branch, or plan one: reorder, reword, edit, squash, fix up, drop and pause, then Start.
+
+227
+00:10:04.508 --> 00:10:06.983
+The rebase planner. The commits not pushed yet, oldest at the top; each row says what becomes of it.
+
+228
+00:10:06.984 --> 00:10:12.206
+Squash. The newer commit joins the older one; their messages are joined for editing.
+
+229
+00:10:12.206 --> 00:10:14.811
+Rebase onto a branch. Branch › Rebase… previews what is replayed and what is skipped, and can open the planner on the same range.
+
+230
+00:10:15.327 --> 00:10:16.126
+Narrow the History list with words and fields: author:, path:, file:, text:, after: and more; Esc brings the graph back.
+
+231
+00:10:16.126 --> 00:10:19.322
+Search. A word finds the commits whose message has it.
+
+232
+00:10:19.322 --> 00:10:24.424
+File history. file: lists the commits that changed a file, through renames, each page showing just that file.
+
+233
+00:10:24.424 --> 00:10:28.024
+Added or removed text. text: finds the commit that brought a word in or took it out.
+
+234
+00:10:28.024 --> 00:10:35.873
+Combined. Terms side by side must all hold; or, not and parentheses combine them.
+
+235
+00:10:35.873 --> 00:10:37.449
+Back to the graph. Esc clears the search; the selected commit stays selected.
+
+236
+00:10:37.966 --> 00:10:38.918
+Blame shows, for every line of a file, the commit that last changed it; from there, the commit, the line's history, or blame before that change.
+
+237
+00:10:38.918 --> 00:10:42.643
+Blame. Each line with the commit that last changed it; the strip's color says how long ago.
+
+238
+00:10:42.643 --> 00:10:45.536
+Dig deeper. A line's menu goes to its commit, its history, or blame before that change, past a reformatting.
+
+239
+00:10:46.059 --> 00:10:47.017
+All Files shows the whole tree as of a commit: read a file as it was, save a copy, compare it with now, or restore it.
+
+240
+00:10:47.017 --> 00:10:51.944
+All Files. The whole tree as of this commit; what the commit changed keeps its letter.
+
+241
+00:10:51.944 --> 00:10:54.574
+A file as it was. Its menu opens this version, saves a copy, compares it with the working tree or restores it.
+
+242
+00:10:55.102 --> 00:10:55.958
+Another branch checked out in its own folder; patches made and applied; submodules, LFS, your own commands, and the repository's settings.
+
+243
+00:10:55.959 --> 00:11:01.630
+A worktree. Another branch checked out in a folder of its own, beside the repository, sharing its history.
+
+244
+00:11:01.630 --> 00:11:04.467
+Patches. Any commit, file or set of changes can be saved or copied as a patch; Apply Patch takes one from a file or the clipboard.
+
+245
+00:11:04.467 --> 00:11:08.811
+Repository Settings. Git's common settings, each with where its value comes from, for this repository or for you.
+
+246
+00:11:09.347 --> 00:11:09.898
+Show in Git, File History and Blame on a file in a pane open the Git view on the right page; .patch files apply from there too.
+
+247
+00:11:09.898 --> 00:11:13.060
+File History from a pane. The commits that changed the file under the cursor.
+
+248
+00:11:13.060 --> 00:11:16.315
+Back, and Blame. The same key goes back to the panes; Blame shows who changed each line of the file.
+
+249
+00:11:16.315 --> 00:11:17.940
+Show in Git. Opens the repository; on a .patch or .diff file, Apply as Patch in Git applies it.
+
+250
+00:11:18.470 --> 00:11:19.348
+Set up main and develop with prefixes for features, releases and hotfixes, then start and finish branches the way the scheme says.
+
+251
+00:11:19.348 --> 00:11:24.122
+Set up the workflow. main for releases, develop for work in progress, and a prefix for each kind of branch.
+
+252
+00:11:24.122 --> 00:11:27.854
+Start a feature. It begins on develop, named with the feature prefix.
+
+253
+00:11:27.854 --> 00:11:33.640
+Finish it. Merged into develop and deleted; each step can be left out, and every command is shown first.
+
+254
+00:11:34.171 --> 00:11:34.721
+fc git shows a repository, a file's history, a blame or a search; fc git mergetool makes File Commander git's merge tool.
+
+255
+00:11:34.721 --> 00:11:37.216
+fc git log. In a terminal, fc git log guide/harbour.md shows that file's history here.
+
+256
+00:11:37.216 --> 00:11:41.671
+fc git mergetool. With merge.tool set to fc, git mergetool opens each conflict in the merge editor and waits for Save.
+
+257
+00:11:41.671 --> 00:11:43.765
+Saved. git learns the file is merged; Settings › Git sets File Commander up as the merge tool.
+
+258
+00:11:44.319 --> 00:11:44.873
+A folder on an S S H host opens in Git like a local one: git runs there through the pane's connection, and the view polls for changes.
+
+259
+00:11:44.874 --> 00:11:48.165
+A repository on a server. Show Git on a pane that is on an S S H host runs git there, through the same connection.
+
+260
+00:11:48.165 --> 00:11:51.013
+The same view. History, staging, commits, branches and undo work as they do here; the view looks for changes every few seconds.
+
+261
+00:11:51.540 --> 00:11:52.099
+The Editor's Git menu shows blame, the history of the file or of the cursor's line, and the file's changes in the Git view.
+
+262
+00:11:52.099 --> 00:11:54.316
+Git from the Editor. A file opened from a pane in the Editor.
+
+263
+00:11:54.316 --> 00:11:57.126
+History of This Line. The Git menu: the commits that changed the line the cursor is on.
+
+264
+00:11:57.126 --> 00:11:59.291
+Blame This File. And who changed each line, at the cursor's line.
