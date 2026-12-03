@@ -920,7 +920,12 @@ const DiffDocument* Repository::diff(const std::string& key) const {
 std::string Repository::request_diff(const DiffRequest& request) {
   auto key = request.key();
   _diff_requests[key] = request;
-  if (_diffs.count(key) || _diffs_pending.count(key)) return key;
+  if (_diffs_pending.count(key)) return key;
+  if (auto at = _diffs.find(key); at != _diffs.end()) {
+    // Made with older detail settings (Settings › Git): made again, the old one shown meanwhile.
+    if (at->second.detail.generation != detail_generation()) remake_diff(key, request);
+    return key;
+  }
   _diffs_pending.insert(key);
   auto context = _context;
   auto id      = _id;
@@ -953,25 +958,32 @@ void Repository::refresh_working_diffs() {
     auto request = _diff_requests.find(*it);
     if (request == _diff_requests.end() || !request->second.working_tree() || _diffs_pending.count(*it)) continue;
     ++count;
-    auto key     = *it;
-    auto context = _context;
-    auto id      = _id;
-    auto work    = _paths.work;
-    auto format  = _paths.object_format;
-    auto limits  = _limits;
-    auto req     = request->second;
-    _diffs_pending.insert(key);
-    background<DiffDocument>([context, id, work, format, req, limits] { return make_document(*context, id, work, format, req, limits); },
-                             [this, key](DiffDocument doc) {
-                               _diffs_pending.erase(key);
-                               if (!_diff_requests.count(key)) return;
-                               auto& old = _diffs[key];
-                               if (old.text == doc.text && old.loaded == doc.loaded && old.too_large == doc.too_large) return;
-                               old                 = std::move(doc);
-                               _diff_versions[key] = _next_diff_version++;
-                               bump();
-                             });
+    remake_diff(*it, request->second);
   }
+}
+
+void Repository::remake_diff(const std::string& key, const DiffRequest& request) {
+  auto context = _context;
+  auto id      = _id;
+  auto work    = _paths.work.empty() ? _paths.git_dir : _paths.work;
+  auto format  = _paths.object_format;
+  auto limits  = _limits;
+  _diffs_pending.insert(key);
+  background<DiffDocument>([context, id, work, format, request, limits] { return make_document(*context, id, work, format, request, limits); },
+                           [this, key](DiffDocument doc) {
+                             _diffs_pending.erase(key);
+                             if (!_diff_requests.count(key)) return;
+                             auto& old = _diffs[key];
+                             // The same text can come with other colors (a comment opened above the hunks), or with newer settings.
+                             if (old.text == doc.text && old.loaded == doc.loaded && old.too_large == doc.too_large && old.detail.lines == doc.detail.lines &&
+                                 old.detail.runs == doc.detail.runs && old.detail.language == doc.detail.language) {
+                               old.detail.generation = doc.detail.generation;
+                               return;
+                             }
+                             old                 = std::move(doc);
+                             _diff_versions[key] = _next_diff_version++;
+                             bump();
+                           });
 }
 
 void Repository::read(const GitCommand& command, const std::string& purpose, std::function<void(ProcessResult)> done) {

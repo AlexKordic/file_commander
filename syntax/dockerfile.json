@@ -1,0 +1,16 @@
+{
+  "name": "Dockerfile",
+  "extensions": ["dockerfile", "containerfile"],
+  "filenames": ["Dockerfile", "Containerfile"],
+  "ignore_case": true,
+  "line_comments": [
+    {"text": "#", "line_start": true}
+  ],
+  "strings": [
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'"}
+  ],
+  "variable": "$",
+  "heredoc": true,
+  "keywords": ["add", "arg", "as", "cmd", "copy", "entrypoint", "env", "expose", "from", "healthcheck", "label", "maintainer", "onbuild", "run", "shell", "stopsignal", "user", "volume", "workdir"]
+}

@@ -4,6 +4,7 @@
 // files, and the diff of one file as a document of lines.
 
 #include "git_core.hpp"
+#include "git_diff_detail.hpp"
 #include "git_parse.hpp"
 
 #include <cstdint>
@@ -55,8 +56,12 @@ struct DiffRequest {
 
 struct DiffDocument {
   bool        loaded = false, failed = false, binary = false, too_large = false;
+  // Made with -w: a line that changed only in whitespace is context with the new side's text, so the document is not
+  // what git would apply and is never the source of a patch (spec 7.3).
+  bool        whitespace_ignored = false;
   std::string error;
   DiffFile    file;   // Hunks and lines; one file.
+  DiffDetail  detail; // Pairs and marks of the lines of `file` (spec 8.1).
   std::string text;   // Git's unified diff as it printed it.
   int64_t     added = 0, removed = 0;
   std::string note;   // Mode changes, submodule moves, line ends: said in words.

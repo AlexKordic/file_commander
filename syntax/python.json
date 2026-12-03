@@ -1,0 +1,20 @@
+{
+  "name": "Python",
+  "extensions": ["py", "pyi", "pyw"],
+  "shebangs": ["python"],
+  "filenames": ["SConstruct"],
+  "line_comments": ["#"],
+  "strings": [
+    {"open": "\"\"\"", "close": "\"\"\"", "escape": "\\", "multiline": true},
+    {"open": "'''", "close": "'''", "escape": "\\", "multiline": true},
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'", "escape": "\\"}
+  ],
+  "string_prefixes": ["r", "b", "f", "u", "rb", "br", "fr", "rf"],
+  "numbers": {"separator": "_"},
+  "attributes": ["@"],
+  "heuristics": {"calls": true, "capitalized_types": true, "caps_constants": true},
+  "keywords": ["and", "as", "assert", "async", "await", "break", "case", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "match", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "self", "cls"],
+  "types": ["int", "float", "str", "bytes", "bool", "list", "dict", "set", "tuple", "object", "type"],
+  "constants": ["True", "False", "None"]
+}

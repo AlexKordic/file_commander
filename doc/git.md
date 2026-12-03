@@ -40,6 +40,12 @@ Each commit shows the graph, its subject, the labels of the references that poin
 
 Diffs are unified, or side by side when the detail area is wide enough; **Unified or Side by Side** (`⌃D`, `⌃⌘D`) chooses, and Settings › Git sets the width for the automatic choice. Staging lines works in the unified view.
 
+In an edited line, the characters that changed are marked more strongly than the line. Lines are paired by how much they have in common, so a reindented or lightly edited line shows as edited, and side by side puts it opposite its new version even when lines were added around it.
+
+Diff text has syntax colors for C, C++, Objective-C, Swift, Rust, Go, Java, Kotlin, C#, Python, JavaScript, TypeScript, Lua, shell scripts, CMake, Makefiles, Dockerfiles, SQL, CSS, JSON, YAML, TOML, INI, Protobuf and Markdown, found by the file's name, its extension or its `#!` first line. The colors are those of the Editor's theme; when that theme is dark and the window light, or the other way round, Fresh's own light or dark theme is used instead. Settings › Git › Syntax colors in diffs turns them off.
+
+**Settings › Git › Diff Rules** say which differences don't matter, per kind of file: changes in leading or trailing whitespace, in the amount of whitespace between words, in all whitespace, blank lines, line ends, comments, letter case, text that matches a pattern of yours (such as a version stamp), and whole lines that match one (such as `#include` lines). The first rule set whose files match applies; *All other files* comes last and ignores nothing until you say. Changes the rules call unimportant are drawn quieter, and **View › Ignore Unimportant Differences** (`⌃⇧U`, `⌃⌘U`) hides them. A file whose changes are all unimportant says so in its row. Staging always acts on the real change: a hunk with hidden lines stages them too, and its button says how many. Patterns are regular expressions; Settings shows what one matches on a line you type, and says when one doesn't work.
+
 By default, long lines wrap in unified diffs and run on in side-by-side ones. Lines that run on scroll sideways: swipe sideways, turn the mouse wheel with Shift, drag the bar that appears at the bottom, or press `←` and `→` in a unified diff that has the keyboard. **View › Wrap Lines** switches wrapping on or off, and Settings › Git › Wrapping sets it back to Automatic. The line numbers stay in place while the text scrolls.
 
 Binary files show a card for each side with **Open** and **Open With…**; pictures are compared side by side, by swiping, by blending, or by their difference.
@@ -66,7 +72,7 @@ Matching ignores case unless you type a capital letter. A query that can't be re
 
 ## Staging and committing
 
-The Changes page lists **Working Directory**, **Untracked Files** and **Staged Files**. Each file unfolds to its diff; files start folded, and Settings › Git › Files of the Changes page start can unfold them all, or only when the page has a few small changes. A file you fold or unfold stays that way until it moves to another group. **Stage** and **Unstage** work on a file, a hunk (the buttons in the diff) or selected lines; `Space` stages or unstages the file under the cursor. **Discard** and **Delete** ask first and keep a copy, so Undo can bring the text back. **Stage by Pattern…** (`+`) and **Unstage by Pattern…** (`-`) take a pattern such as `*.swift`. **Edit Staged Version** on a staged file edits what will be committed without touching the file on disk.
+The Changes page lists **Working Directory**, **Untracked Files** and **Staged Files**. Each file unfolds to its diff; files start folded, and Settings › Git › Files of the Changes page start can unfold them all, or only when the page has a few small changes. A file you fold or unfold stays that way until it moves to another group. **Stage** and **Unstage** work on a file, a hunk (the buttons in the diff) or selected lines; `Space` stages or unstages the file under the cursor. While View › Ignore Whitespace is on, a diff isn't what Git would apply, so its hunks and lines can't be staged, unstaged, discarded, reverted or applied; their button switches Ignore Whitespace off. **Discard** and **Delete** ask first and keep a copy, so Undo can bring the text back. **Stage by Pattern…** (`+`) and **Unstage by Pattern…** (`-`) take a pattern such as `*.swift`. **Edit Staged Version** on a staged file edits what will be committed without touching the file on disk.
 
 Write the message in the box at the top; the button commits (`⌘↩`). Its menu has **Amend**, **Commit Without Hooks** and **Amend Without Hooks**; **Commit with Options…** covers signing, a sign-off line, another author or date, an empty commit and pushing afterwards.
 
@@ -164,6 +170,7 @@ Git has its own keys, active while the Git view is shown; everything is in the p
 | Undo, Redo | `⌃Z`, `⌃⇧Z` | `⌘Z`, `⇧⌘Z` |
 | Command Log | `⌃⇧E` | `⌥⇧⌘E` |
 | Ignore whitespace, more and less context, whole file | `⌃⇧W`, `⌃=`, `⌃-`, `⌃\` | `⌃⌘W`, `⌃⌘=`, `⌃⌘-`, `⌃⌘\` |
+| Ignore unimportant differences | `⌃⇧U` | `⌃⌘U` |
 | Unified or side by side | `⌃D` | `⌃⌘D` |
 | Pin a file as a page | `⌥Return` | `⌥Return` |
 | Unfold, fold a merge | `→`, `←` | `→`, `←` |
@@ -176,5 +183,5 @@ Settings › Git holds the app's Git preferences (which `git`, layout, diffs, sa
 
 - On SSH hosts, the host's credentials can't be asked for from the Mac: give the host an SSH key or a credential helper for its remotes.
 - The Editor's Git menu knows only the files opened from File Commander, and follows the cursor's line, not a selection of several lines.
-- Diffs are drawn by File Commander itself, not by Fresh, so they have no syntax colors.
+- Diffs are drawn by File Commander itself, not by Fresh: their syntax colors come from File Commander's own reading of each language, which is close to the Editor's but not the same, and HTML, XML, Ruby and PHP aren't colored yet.
 - Bisect is shown when it is in progress, but not driven.

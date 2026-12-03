@@ -3,8 +3,10 @@
 #include <sstream>
 
 #include "git_repo.hpp"
+#include "syntax.hpp"
 
 #include <cstdlib>
+#include <filesystem>
 
 #include <fstream>
 #include <unistd.h>
@@ -206,11 +208,106 @@ DiffDocument untracked_document(const std::string& absolute, const std::string& 
   return doc;
 }
 
-DiffDocument make_document(GitContext& context, uint64_t repo, const std::string& work, const std::string& object_format,
-                           const DiffRequest& request, const DiffLimits& limits) {
-  if (request.kind == DiffRequest::Kind::Untracked)
-    return untracked_document(work + "/" + request.path, request.path, limits, request.force);
+namespace {
+
+// The text of the diff's new side, for its syntax colors; nothing when it can't be read or is past the size limit. A new file's
+// added lines are its whole text and a deleted file has none, so neither is read.
+std::optional<std::string> new_side_text(GitContext& context, uint64_t repo, const std::string& work, const DiffRequest& request,
+                                         const DiffDocument& doc, const DiffLimits& limits) {
+  const auto& file = doc.file;
+  if (file.deleted) return std::string();
+  if (file.new_file || request.kind == DiffRequest::Kind::Untracked) {
+    std::string text;
+    for (const auto& hunk : file.hunks)
+      for (const auto& line : hunk.lines)
+        if (line.kind == DiffLine::Kind::Added) {
+          text += line.text;
+          text += '\n';
+        }
+    return text;
+  }
+  const bool working = request.kind == DiffRequest::Kind::Unstaged || (request.kind == DiffRequest::Kind::Compare && request.commit.empty());
+  if (working) {
+    const auto path = work + "/" + file.new_path;
+    if (!is_on_host(path)) {
+      std::error_code error;
+      const auto      size = std::filesystem::file_size(path, error);
+      if (error || int64_t(size) > limits.bytes) return std::nullopt;
+    }
+    auto data = read_file(path);
+    if (!data || int64_t(data->size()) > limits.bytes) return std::nullopt;
+    return data;
+  }
+  GitCommand command;
+  command.cwd  = work;
+  command.args = {"cat-file", "blob", (request.kind == DiffRequest::Kind::Staged ? std::string() : request.commit) + ":" + file.new_path};
+  CancelToken token;
+  size_t      seen   = 0;
+  auto        result = run_git(context, command, repo, "diff", false, &token, [&](std::string_view chunk, bool error) {
+    if (!error && (seen += chunk.size()) > size_t(limits.bytes)) token.cancel();
+  });
+  if (!result.ok()) return std::nullopt;
+  return std::move(result.out);
+}
+
+bool special_mode(const std::string& mode) { return mode == "160000" || mode == "120000"; }  // A submodule, a symbolic link.
+
+// The file's two texts tokenized, when its language is known and its new text can be read; a name without an extension may be
+// a script whose first line says what it is.
+std::optional<SideTokens> side_tokens(GitContext& context, uint64_t repo, const std::string& work, const DiffRequest& request,
+                                      const DiffLimits& limits, const DiffDocument& doc) {
+  const auto& file = doc.file;
+  if (special_mode(file.new_mode) || special_mode(file.old_mode)) return std::nullopt;
+  const auto* new_language = fcsyntax::language_for(file.new_path);
+  const auto* old_language = file.old_path != file.new_path ? fcsyntax::language_for(file.old_path) : new_language;
+  const auto  slash        = file.new_path.rfind('/');
+  const auto  name         = file.new_path.substr(slash == std::string::npos ? 0 : slash + 1);
+  const bool  shebang      = !new_language && !old_language && name.find('.') == std::string::npos;
+  if (!new_language && !old_language && !shebang) return std::nullopt;
+  auto text = new_side_text(context, repo, work, request, doc, limits);
+  if (!text) return std::nullopt;
+  if (shebang) {
+    std::string_view first = file.deleted && !file.hunks.empty() && !file.hunks[0].lines.empty() ? std::string_view(file.hunks[0].lines[0].text)
+                                                                                                    : std::string_view(*text).substr(0, text->find('\n'));
+    new_language = old_language = fcsyntax::language_for(file.new_path, first);
+    if (!new_language) return std::nullopt;
+  }
+  return tokenize_sides(file, *text, old_language, new_language);
+}
+
+// Pairs and marks, syntax colors and the diff rules, as Settings › Git asks (spec 8.1, 8.3). The document arrives with all of
+// it at once.
+void add_detail(GitContext& context, uint64_t repo, const std::string& work, const DiffRequest& request, const DiffLimits& limits,
+                DiffDocument& doc) {
+  const auto settings   = detail_settings();
+  doc.detail            = DiffDetail{};
+  doc.detail.generation = settings->generation;
+  const auto& file      = doc.file;
+  if (!doc.loaded || doc.binary || doc.too_large || file.hunks.empty()) return;
+  size_t     set_index = 0;
+  const auto path      = file.deleted ? file.old_path : file.new_path;
+  const auto* set      = settings->rules ? rule_set_for(*settings->rules, path, &set_index) : nullptr;
+  // The texts are read and tokenized for the colors, and for the comments rule.
+  std::optional<SideTokens> sides;
+  if (settings->syntax || (set && set->comments)) sides = side_tokens(context, repo, work, request, limits, doc);
+  std::vector<LineView> views;
+  std::string           note;
+  if (set) views = rule_views(*settings->rules, set_index, file, sides ? &sides->old_tokens : nullptr, sides ? &sides->new_tokens : nullptr, note);
+  const RuleLines rules{&views, set};
+  doc.detail            = line_changes(file, {}, set ? &rules : nullptr);
+  doc.detail.generation = settings->generation;
+  if (!settings->marks) {
+    for (auto& line : doc.detail.lines) line.marks = 0;
+    doc.detail.runs.clear();
+  }
+  if (settings->syntax && sides) add_syntax_runs(file, *sides, doc.detail);
+  if (!note.empty()) doc.note += (doc.note.empty() ? "" : "; ") + note;
+}
+
+DiffDocument git_document(GitContext& context, uint64_t repo, const std::string& work, const std::string& object_format,
+                          const DiffRequest& request, const DiffLimits& limits) {
   DiffDocument doc;
+  doc.whitespace_ignored = request.ignore_whitespace;
   auto         command = diff_command(work, request, object_format);
   auto         result  = run_git(context, command, repo, "diff", false);
   if (!result.ok()) {
@@ -245,6 +342,16 @@ DiffDocument make_document(GitContext& context, uint64_t repo, const std::string
     doc.text = std::move(result.out);
   }
   describe(doc);
+  return doc;
+}
+
+}  // namespace
+
+DiffDocument make_document(GitContext& context, uint64_t repo, const std::string& work, const std::string& object_format,
+                           const DiffRequest& request, const DiffLimits& limits) {
+  auto doc = request.kind == DiffRequest::Kind::Untracked ? untracked_document(work + "/" + request.path, request.path, limits, request.force)
+                                                         : git_document(context, repo, work, object_format, request, limits);
+  add_detail(context, repo, work, request, limits, doc);
   return doc;
 }
 

@@ -1,0 +1,22 @@
+{
+  "name": "Objective-C",
+  "extensions": ["m"],
+  "line_comments": ["//"],
+  "block_comments": [
+    {"open": "/*", "close": "*/", "multiline": true}
+  ],
+  "strings": [
+    {"open": "@\"", "close": "\"", "escape": "\\"},
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'", "escape": "\\", "char": true}
+  ],
+  "string_prefixes": ["L", "u", "U", "u8"],
+  "numbers": {},
+  "preprocessor": {"prefix": "#", "line_start": true, "include_strings": true},
+  "attributes": ["@"],
+  "heuristics": {"calls": true, "capitalized_types": true, "caps_constants": true},
+  "type_suffixes": ["_t"],
+  "keywords": ["auto", "break", "case", "const", "continue", "default", "do", "else", "enum", "extern", "for", "goto", "if", "inline", "register", "restrict", "return", "sizeof", "static", "struct", "switch", "typedef", "union", "volatile", "while", "self", "super", "in", "out", "inout", "bycopy", "byref", "oneway", "__block", "__weak", "__strong", "nonatomic", "atomic", "strong", "weak", "copy", "assign", "readonly", "readwrite", "nullable", "nonnull"],
+  "types": ["bool", "char", "double", "float", "int", "long", "short", "signed", "unsigned", "void", "size_t", "ssize_t", "ptrdiff_t", "intptr_t", "uintptr_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t", "uint16_t", "uint32_t", "uint64_t", "id", "instancetype", "Class", "SEL", "IMP", "BOOL", "NSInteger", "NSUInteger", "CGFloat"],
+  "constants": ["YES", "NO", "nil", "Nil", "NULL", "true", "false"]
+}

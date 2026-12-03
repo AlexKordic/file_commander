@@ -1,0 +1,15 @@
+{
+  "name": "JSON",
+  "extensions": ["json", "jsonc", "json5", "code-workspace"],
+  "filenames": [".swift-format", ".clang-format-json"],
+  "line_comments": ["//"],
+  "block_comments": [
+    {"open": "/*", "close": "*/", "multiline": true}
+  ],
+  "strings": [
+    {"open": "\"", "close": "\"", "escape": "\\"}
+  ],
+  "key_before": ":",
+  "string_keys": true,
+  "constants": ["true", "false", "null"]
+}

@@ -81,9 +81,14 @@ struct GitSettings: View {
         Picker("Images", selection: $app.preferences.git.imageDiff) {
           ForEach(GitPreferences.ImageDiff.allCases) { Text($0.title).tag($0) }
         }
+        Toggle("Syntax colors in diffs", isOn: $app.preferences.git.syntaxColors)
+          .onChange(of: app.preferences.git.syntaxColors) { app.git.configureDiffs() }
         Stepper("Ask before diffs over \(app.preferences.git.largeDiffLines) changed lines", value: $app.preferences.git.largeDiffLines, in: 1000...1_000_000, step: 1000)
+          .onChange(of: app.preferences.git.largeDiffLines) { app.git.configureDiffs() }
         Stepper("Ask before files over \(app.preferences.git.largeFileMB) MB", value: $app.preferences.git.largeFileMB, in: 1...1000)
+          .onChange(of: app.preferences.git.largeFileMB) { app.git.configureDiffs() }
       }
+      GitDiffRulesSettings()
       Section("Commit messages") {
         TextField("Guides at columns", text: Binding(get: { app.preferences.git.messageRulers.map(String.init).joined(separator: ", ") },
                                                     set: { app.preferences.git.messageRulers = $0.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) } }))

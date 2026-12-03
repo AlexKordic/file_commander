@@ -281,6 +281,7 @@ class Repository : public std::enable_shared_from_this<Repository> {
   uint64_t                            _next_diff_version = 1;
   DiffLimits                          _limits;
   void                                refresh_working_diffs();
+  void                                remake_diff(const std::string& key, const DiffRequest& request);  // The old one stays until it arrives.
   std::string                         refs_signature() const;
  public:
   // Set by the service before start(): asks its scheduler to call run_due_refresh() at that time (any thread).

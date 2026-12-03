@@ -1,0 +1,29 @@
+{
+  "name": "JavaScript",
+  "extensions": ["js", "jsx", "mjs", "cjs"],
+  "shebangs": ["node", "deno", "bun"],
+  "line_comments": ["//"],
+  "block_comments": [
+    {"open": "/*", "close": "*/", "multiline": true}
+  ],
+  "strings": [
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'", "escape": "\\"},
+    {
+      "open": "`",
+      "close": "`",
+      "escape": "\\",
+      "multiline": true,
+      "interpolation": ["${"]
+    }
+  ],
+  "identifier_start": "$",
+  "identifier_chars": "$",
+  "numbers": {"separator": "_"},
+  "attributes": ["@"],
+  "regex_literals": true,
+  "heuristics": {"calls": true, "capitalized_types": true, "caps_constants": true},
+  "keywords": ["as", "async", "await", "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do", "else", "enum", "export", "extends", "finally", "for", "from", "function", "get", "if", "implements", "import", "in", "instanceof", "interface", "let", "new", "of", "package", "private", "protected", "public", "return", "set", "static", "super", "switch", "this", "throw", "try", "typeof", "var", "void", "while", "with", "yield", "abstract", "declare", "is", "keyof", "namespace", "readonly", "satisfies", "type", "override"],
+  "types": ["any", "bigint", "boolean", "never", "number", "object", "string", "symbol", "unknown", "undefined"],
+  "constants": ["true", "false", "null", "NaN", "Infinity"]
+}

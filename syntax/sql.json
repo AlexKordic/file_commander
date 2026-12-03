@@ -1,0 +1,19 @@
+{
+  "name": "SQL",
+  "extensions": ["sql"],
+  "ignore_case": true,
+  "line_comments": ["--"],
+  "block_comments": [
+    {"open": "/*", "close": "*/", "multiline": true}
+  ],
+  "strings": [
+    {"open": "'", "close": "'", "multiline": true},
+    {"open": "\"", "close": "\"", "category": "variable"},
+    {"open": "`", "close": "`", "category": "variable"}
+  ],
+  "heuristics": {"calls": true},
+  "keywords": ["add", "all", "alter", "and", "any", "as", "asc", "begin", "between", "by", "cascade", "case", "cast", "check", "column", "commit", "constraint", "create", "cross", "database", "declare", "default", "delete", "desc", "distinct", "drop", "else", "end", "except", "exists", "explain", "foreign", "from", "full", "function", "grant", "group", "having", "if", "in", "index", "inner", "insert", "intersect", "into", "is", "join", "key", "left", "like", "limit", "not", "of", "offset", "on", "or", "order", "outer", "over", "partition", "primary", "procedure", "recursive", "references", "rename", "replace", "returning", "returns", "revoke", "right", "rollback", "select", "set", "table", "then", "to", "transaction", "trigger", "truncate", "union", "unique", "update", "using", "values", "view", "when", "where", "window", "with"],
+  "types": ["bigint", "binary", "bit", "blob", "boolean", "char", "date", "datetime", "decimal", "double", "float", "int", "integer", "interval", "json", "jsonb", "numeric", "real", "serial", "smallint", "text", "time", "timestamp", "tinyint", "uuid", "varbinary", "varchar"],
+  "functions": ["avg", "coalesce", "count", "max", "min", "nullif", "sum"],
+  "constants": ["true", "false", "null"]
+}

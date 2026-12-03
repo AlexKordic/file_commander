@@ -1,3 +1,4 @@
+import FCKit
 import Foundation
 
 /// Settings › Git (doc/dev/git_spec.md, section 21), saved in app_settings.json under "git".
@@ -129,6 +130,13 @@ struct GitPreferences: Codable, Equatable {
   var imageDiff = ImageDiff.sideBySide
   var largeDiffLines = 20_000
   var largeFileMB = 5
+  /// Diff text colored by the file's language, in the Editor's theme colors (spec 8.1).
+  var syntaxColors = true
+  /// Settings › Git › Diff Rules (spec 8.3): the first set whose masks match a file applies; the last, without masks, is
+  /// "All other files". By default it ignores nothing.
+  var diffRules: [GitDiffRuleSet] = [GitDiffRuleSet(name: "All other files")]
+  /// View › Ignore Unimportant Differences, as last left.
+  var ignoreUnimportant = false
   var messageRulers = [50, 72]
   var messageSpellcheck = true
   var messageHistory = 30
@@ -181,6 +189,10 @@ struct GitPreferences: Codable, Equatable {
     imageDiff = value(.imageDiff, d.imageDiff)
     largeDiffLines = value(.largeDiffLines, d.largeDiffLines)
     largeFileMB = value(.largeFileMB, d.largeFileMB)
+    syntaxColors = value(.syntaxColors, d.syntaxColors)
+    diffRules = value(.diffRules, d.diffRules)
+    if diffRules.last?.masks.isEmpty != true { diffRules.append(GitDiffRuleSet(name: "All other files")) }
+    ignoreUnimportant = value(.ignoreUnimportant, d.ignoreUnimportant)
     messageRulers = value(.messageRulers, d.messageRulers)
     messageSpellcheck = value(.messageSpellcheck, d.messageSpellcheck)
     messageHistory = value(.messageHistory, d.messageHistory)

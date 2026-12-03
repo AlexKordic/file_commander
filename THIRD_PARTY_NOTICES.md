@@ -29,6 +29,8 @@ The separate-program distribution must preserve users' rights under each
 component's license; see GPLv3's discussion of aggregates in
 [section 5](https://www.gnu.org/licenses/gpl-3.0.html#section5).
 
+The macOS app also carries a copy of Fresh's built-in theme files (`crates/fresh-editor-core/themes/*.json` of the pinned Fresh source), unchanged, in `Contents/Resources/FreshThemes`. The Git view reads their `syntax` colors as data to color diffs the way the Editor colors text; no Fresh code is linked or run for it. The files are part of Fresh and keep its license, GPL-3.0-or-later.
+
 ## Published source and binary distributions
 
 The pinned commits, checksum-verified SDK source, modified Boost subtree, and

@@ -459,7 +459,8 @@ In an unfolded row of Working Directory the editor shows the difference between 
 - **Untracked files** can be staged by lines too: the file is first recorded as *new, not yet added*, then the chosen lines are staged.
 - After each action the editor updates in place, without jumping; the cursor goes to the next unstaged change, or to the next file's row when none is left.
 - **Hunks are as fine as the context allows.** With less context ([8.2](#82-context)) neighboring changes separate into hunks of their own; `Space` always acts on the hunk as displayed.
-- Line staging works in the unified and the side-by-side style. With **Ignore Whitespace** on, staging and discarding from the diff are disabled, because the diff on screen is then not the one Git would apply; the hunk buttons say so and offer to switch it off.
+- Line staging works in the unified and the side-by-side style. With **Ignore Whitespace** on, staging and discarding from the diff are disabled, because the diff on screen is then not the one Git would apply; the hunk buttons say so and offer to switch it off. As built, a hunk then has one button, *Stop Ignoring Whitespace to Stage or Discard* (*to Unstage*, *to Revert or Apply*), the engine refuses a patch made from such a diff, and an untracked file, which is read whole, is not affected.
+- With unimportant differences hidden ([8.3](#83-whitespace-and-wrapping)), the lines chosen are those shown (a context row is never chosen), and a hunk button stages the whole hunk, hidden lines too, and says so: *Stage Hunk (2 hidden lines)*; the same for Unstage, Discard, Revert and Apply.
 - Binary files, submodules and mode-only changes are staged as a whole.
 
 ### 7.4 Editing what is staged
@@ -510,7 +511,8 @@ A diff is shown in the read-only editor that unfolds under its file's row or, fo
 - **Unified**: one column; removed lines above their replacements; two line-number columns (old, new); `−` and `+` marks, and background tints from the theme.
 - **Side by side**: old on the left, new on the right, aligned line for line with blank filler where one side has more; both scroll together.
 - **Auto** (the default) uses side by side when the detail area is at least `git.side_by_side_min_columns` wide. Files that were added, deleted or are untracked have one side only and are always shown as one column.
-- **Inside a changed line**, the part that actually changed is marked more strongly. Lines are paired by similarity, so a reindented or lightly edited line shows as edited, not as removed and added.
+- **Inside a changed line**, the part that actually changed is marked more strongly. Lines are paired by similarity, so a reindented or lightly edited line shows as edited, not as removed and added. As built: the removed and added lines of a change block are paired in order by the share of tokens they have in common (a word weighs 3, any other character 1), at 0.5 or more, the pairs chosen so that their similarities add up to the most; a block of more than 250 000 removed × added lines, or any block once a document has spent 2 000 000, pairs each removed line with the most similar added line near its proportional place. Inside a pair, the tokens that stay are a longest common subsequence after the common start and end; two changes join over at most 2 characters that are not a word; space is compared only where the tokens around it are the same, and only the part that differs is marked; a pair with more than 70 % of either line changed keeps its pairing but gets no marks; a line over 10 000 bytes is compared by its common start and end. Side by side shows a pair on one row, the lines left over between pairs meeting by position.
+- **Syntax colors**: diff text is colored by the file's language, found by the file's name, its extension, or a `#!` first line, with the colors of the Editor's theme (`git.syntax_colors`; see [20.4](#204-text-surfaces)). A file whose text can't be read, or differs from what the diff says (a filter, or a file changed since), or is larger than `git.large_file_mb`, has marks but no colors.
 - **Hunk headers** show the line ranges and the enclosing function or section that Git reports.
 - **Moved text** is not specially marked in the first version.
 
@@ -529,6 +531,10 @@ A diff is shown in the read-only editor that unfolds under its file's row or, fo
 - **Tab width** comes from Fresh's settings for the file's language.
 - **Line ends**: a file with mixed or changed line ends says so in the header (*CRLF → LF*), and carriage returns are then drawn at the ends of the lines that have them. *No newline at end of file* is a mark at the end of the last line.
 - **Invisible and direction-changing characters** (zero-width spaces, bidirectional controls) are drawn as visible marks in diffs, always: a diff must not be able to show something other than what will be compiled.
+- **Unimportant differences.** Settings › Git › Diff Rules (`git.diff_rules`) holds rule sets with file masks; the first set whose masks match a file applies, and the last, *All other files*, matches the rest. A set says which changes don't matter: changes in leading or trailing whitespace, in the amount of whitespace between words, in all whitespace (also where one side has none), blank lines, line ends (CR), comments (in the languages the diffs color), letter case, text matching a pattern (left out of both sides before comparing) and lines matching a pattern (left out whole). By default nothing is ignored.
+- A changed line is **unimportant** when the rules leave it out, when its block reads the same under the rules (a comment reflowed, a block reindented), or when every change of its pair does. Unimportant lines are drawn quieter: a fainter tint, the text in `git.diff.unimportant.text` without syntax colors; an unimportant mark inside an important pair has `git.diff.unimportant.mark` behind it. A block that changes whether the lines around it are inside a comment or a string (code commented out with `/*` and `*/` lines) has its comments compared as text. A file whose changes are all unimportant is marked *unimportant changes only* once its diff has been read.
+- **Ignore Unimportant Differences** (View menu, `git.ignore_unimportant`) hides them: an unimportant pair becomes one context row with both line numbers and the new text, an unimportant added line a context row, an unimportant removed line is left out. Git's hunks never change, so staging acts on the real change ([7.3](#73-hunks-and-lines)), and the rules work the same with Ignore Whitespace on.
+- Patterns are Perl regular expressions, matched by bytes and widened to whole characters. A pattern that makes matching give up is switched off until the rules change, and Settings says so; a document spends at most 100 ms in patterns, and lines over 10 000 bytes aren't run through them.
 
 ### 8.4 Text, encoding and line ends
 
@@ -551,6 +557,7 @@ Beside what sections 6.6 and 7.3 list: **Copy** (the selected text, without the 
 
 - A diff of more than `git.large_diff_lines` changed lines, or of a file larger than `git.large_file_mb`, is not computed when its row is unfolded. The row shows the totals and **Show Anyway**.
 - Lines longer than 10 000 characters are cut in the display with a mark; copying takes the whole line.
+- The same limits bound the text read for syntax colors and the comments rule: a text larger than `git.large_file_mb` is not read, and its diff has marks but no colors.
 - Generated and vendored files (`linguist-generated` or `-diff` in the attributes) start folded, with **Show**.
 - These limits protect the window, not the commands: staging, committing and patches work on files of any size.
 
@@ -1010,6 +1017,7 @@ Defaults for the two presets. The context column says where the focus must be; t
 | Wrap Paragraph | commit message box | palette | palette |
 | Pin as a page | a file | `⌥Return` | `⌥Return` |
 | Ignore whitespace | a diff | `⌃⇧W` | `⌃⌘W` |
+| Ignore unimportant differences | a diff | `⌃⇧U` | `⌃⌘U` |
 | Blame, File History | a file | `⌃L`, `⌃⇧L` | `⌃⌘B`, `⌃⌘H` |
 | Command log | Git | `⌃⇧E` (`⌃E`, the error list, is global) | `⌥⇧⌘E` (`⌥⌘E` is the error list) |
 | Continue the operation in progress | Git, while one is in progress | `⌘↩` | `⌘↩` |
@@ -1210,6 +1218,8 @@ No new third-party dependency is needed.
 
 **As built (decided 2026-12-02):** diffs are drawn by File Commander's own view (`macos/Sources/FileCommander/Git/GitDiffView.swift`), the native fallback described below, which wraps and scrolls sideways as [8.3](#83-whitespace-and-wrapping) says. The Fresh surfaces in the rest of this section are not built.
 
+**Syntax colors in the native view (2026-12-03):** they come from File Commander's own tokenizer (`syntax.cpp`), driven by language definitions that are data (`syntax/*.json`, built into the engine), not from Fresh's code. The engine reads each document's new text once (the working-tree file, `git cat-file blob` for the index or a commit; nothing for a new or deleted file), rebuilds the old text from it and the hunks, tokenizes both, and the document arrives with its colors, marks and rule results in one step. The colors are the `syntax.*` colors of the Editor's Fresh theme, resolved as Fresh resolves its `theme` setting (`~/.config/fresh/config.json`, `config_macos.json` over it); Fresh's built-in themes are copied into the app (`Contents/Resources/FreshThemes`) since Fresh keeps them only in its binary. When the theme's lightness differs from the window's, Fresh's built-in theme of the window's lightness is used. Numbers take `syntax.constant` and directives `syntax.keyword`, as in Fresh.
+
 File text in the Git view is Fresh's. A Fresh session shows one buffer at a time, and the design accepts that instead of working around it: **one editor is live, the others are pictures of it.**
 
 | Form | What it is | Used for |
@@ -1337,6 +1347,9 @@ For M0, before any Git feature:
 | `git.diff_context` | 3 | Context lines to start with. |
 | `git.diff_algorithm` | `git` | `git` (what `diff.algorithm` says), `myers`, `minimal`, `patience`, `histogram`. |
 | `git.ignore_whitespace` | off | Remembered state of the Ignore Whitespace switch. |
+| `git.syntax_colors` | on | Diff text colored by the file's language ([8.1](#81-styles)). |
+| `git.diff_rules` | *All other files*, nothing ignored | The rule sets of [8.3](#83-whitespace-and-wrapping): name, file masks, the switches, the two pattern lists. |
+| `git.ignore_unimportant` | off | Remembered state of the Ignore Unimportant Differences switch. |
 | `git.wrap` | `auto` | `auto` (wrap in unified, not in side by side), `on`, `off`. |
 | `git.show_whitespace` | `selection` | `never`, `selection`, `always`. |
 | `git.image_diff` | `side_by_side` | `side_by_side`, `swipe`, `blend`, `difference`. |
@@ -1373,6 +1386,7 @@ A new group **Git** in the theme, with a light and a dark color for each element
 | `git.section.header` | Section headers of file lists and of the References panel (font and color) |
 | `git.diff.added.line`, `git.diff.removed.line` | Line backgrounds (*surface*) |
 | `git.diff.added.text`, `git.diff.removed.text` | The changed part inside a line (*surface*) |
+| `git.diff.unimportant.text`, `git.diff.unimportant.mark` | The text of unimportant changes, and the background of an unimportant change inside a line ([8.3](#83-whitespace-and-wrapping)) |
 | `git.diff.hunk`, `git.diff.gap`, `git.diff.line_number` | Hunk headers, the folded gap between hunks, line numbers (*surface*) |
 | `git.diff.staged_mark`, `git.diff.selected_lines` | The mark on staged lines, the background of lines chosen for staging (*surface*) |
 | `git.conflict.ours`, `git.conflict.theirs`, `git.conflict.base`, `git.conflict.unresolved`, `git.conflict.resolved`, `git.conflict.edited` | The merge editor (*surface*) |
@@ -1447,6 +1461,7 @@ A new executable `fc_git_tests`, in the `fast` and `integration` lanes, register
 - **Undo**: for every recorded action, action then undo must give back the starting repository (references, index tree, working tree contents); action, undo, redo must give the state after the action; and undo after an outside change to a reference must refuse.
 - **Safety**: each destructive action is run with the confirmation declined (nothing changes) and accepted (a snapshot exists and restores the files byte for byte). A test greps the engine for any way to start Git through a shell.
 - **Concurrency**: a changing action while another runs must queue; an outside `git commit` during a refresh must not corrupt the model; a stale lock is reported, not removed.
+- **Diff detail**: `detail` (pairing and marks on hand-made blocks and real `git diff` output, the old text rebuilt from the new one for several hunks, `-w`, CRLF, new and deleted files, syntax runs on the right lines); `syntax` (each language's hard cases against expected categories, detection by name, extension and `#!`, long lines); `rules` (each rule alone, comments edited, added, reflowed and commented-out code, patterns, a hostile pattern and the time budget, masks); `syntax_speed` (labelled `benchmark`: the tokenizer must reach 100 MB/s).
 - The address and thread sanitizer builds run this executable too.
 
 ### 25.2 Performance tests

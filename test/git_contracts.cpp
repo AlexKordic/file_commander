@@ -2,7 +2,9 @@
 // Every case builds its repositories in a temporary folder with a private
 // HOME and git configuration, so the user's settings, keys and helpers never
 // take part. Each case runs alone: git_contracts <case>.
+#include <chrono>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -10,6 +12,9 @@
 #include <random>
 #include "git_actions.hpp"
 #include "git_core.hpp"
+#include "git_diff_detail.hpp"
+#include "git_diff_rules.hpp"
+#include "syntax.hpp"
 #include "git_documents.hpp"
 #include "git_history.hpp"
 #include "git_parse.hpp"
@@ -658,6 +663,54 @@ void diff() {
   require(staged.added == 2 && staged.removed == 1, "staged: return 1 and the comment");
   auto unstaged = request(DiffRequest::Kind::Unstaged, "app.cpp");
   require(unstaged.added == 1 && unstaged.removed == 1, "unstaged: the comment changed again");
+  // Syntax colors come with the document: the staged text from the index, the unstaged one from the working tree.
+  auto kinds_of = [](const DiffDocument& doc, std::string_view text) {
+    size_t index = 0;
+    for (const auto& hunk : doc.file.hunks)
+      for (const auto& line : hunk.lines) {
+        const auto& d = doc.detail.lines.at(index++);
+        if (line.text != text) continue;
+        std::string kinds;
+        for (uint32_t k = 0; k < d.syntax; ++k) kinds += "-csnktfCpv"[doc.detail.runs[d.run_start + d.marks + k].kind];
+        return kinds;
+      }
+    return std::string("?");
+  };
+  require(staged.detail.language == "C++" && kinds_of(staged, "  return 1;") == "kn", "staged: colored from the index");
+  require(unstaged.detail.language == "C++" && kinds_of(unstaged, "// the end") == "c", "unstaged: colored from the working tree");
+  // Other settings make the document again; the old one stays meanwhile.
+  {
+    DiffRequest r;
+    r.kind = DiffRequest::Kind::Unstaged;
+    r.path = "app.cpp";
+    const auto key = repo->request_diff(r);
+    DetailSettings plain;
+    plain.marks  = false;
+    plain.syntax = false;
+    set_detail_settings(plain);
+    repo->request_diff(r);
+    require(repo->diff(key) != nullptr, "the old document stays while the new one is made");
+    pump(dispatcher, [&] { return repo->diff(key)->detail.generation == detail_generation(); }, "made again with the new settings");
+    require(repo->diff(key)->detail.runs.empty() && repo->diff(key)->detail.language.empty(), "without marks and colors");
+    set_detail_settings({});
+    repo->request_diff(r);
+    pump(dispatcher, [&] { return repo->diff(key)->detail.generation == detail_generation(); }, "and back");
+    require(kinds_of(*repo->diff(key), "// the end") == "c", "colored again");
+    // The diff rules reach the document: under the comments rule for *.cpp, a comment's change doesn't matter.
+    DiffRuleSet comments;
+    comments.masks    = {"*.cpp"};
+    comments.comments = true;
+    DetailSettings with_rules;
+    with_rules.rules = compile_rules({comments});
+    set_detail_settings(with_rules);
+    repo->request_diff(r);
+    pump(dispatcher, [&] { return repo->diff(key)->detail.generation == detail_generation(); }, "made again under the rules");
+    require(repo->diff(key)->detail.unimportant_only, "only a comment changed");
+    set_detail_settings({});
+    repo->request_diff(r);
+    pump(dispatcher, [&] { return repo->diff(key)->detail.generation == detail_generation(); }, "and without them");
+    require(!repo->diff(key)->detail.unimportant_only, "the change matters again");
+  }
   auto untracked = request(DiffRequest::Kind::Untracked, "new.txt");
   require(untracked.added == 2 && untracked.file.hunks.size() == 1 && untracked.file.hunks[0].lines.back().kind == DiffLine::Kind::NoNewline,
           "untracked: every line added, no final newline");
@@ -688,6 +741,20 @@ void diff() {
     auto* d = repo->diff(live_key);
     return d && d->text.find("very end") != std::string::npos;
   }, "a working-tree diff is read again after the status changes");
+  // A text over the size limit: the document has its marks, but no colors.
+  {
+    std::string big;
+    for (int i = 0; i < 2000; ++i) big += "value_" + std::to_string(i) + " = " + std::to_string(i) + "  # a number\n";
+    write(dir / "big.py", big);
+    world.run(dir, {"add", "big.py"});
+    world.run(dir, {"commit", "-q", "-m", "big"});
+    write(dir / "big.py", big.replace(big.find("value_7 = 7"), 11, "value_7 = 70"));
+    repo->set_diff_limits({100000, 16 * 1024});
+    repo->refresh(RefreshStatus);
+    auto doc = request(DiffRequest::Kind::Unstaged, "big.py");
+    require(!doc.too_large && doc.detail.language.empty() && !doc.detail.runs.empty(), "marks without colors past the size limit");
+    repo->set_diff_limits({1000000, 5 * 1024 * 1024});
+  }
   repo->stop();
 }
 
@@ -716,6 +783,651 @@ std::string expected_after(const DiffFile& file, const std::set<int>& chosen, Pa
   (void)final_newline_new;
   return text;
 }
+
+// Syntax colors (spec 8.1): the tokenizer over each language's hard cases. A line marked * starts inside a string or comment.
+std::string marked(const fcsyntax::Language& lang, std::string_view text) {
+  auto        t = fcsyntax::tokenize(lang, text);
+  std::string out;
+  size_t      begin = 0;
+  for (size_t line = 0; line < t.lines(); ++line) {
+    const auto nl      = text.find('\n', begin);
+    const auto content = text.substr(begin, (nl == std::string_view::npos ? text.size() : nl) - begin);
+    size_t     at      = 0;
+    if (line) out += "\n";
+    out += t.line_state[line] ? "*" : " ";
+    for (auto r = t.line_first[line]; r < t.line_first[line + 1]; ++r) {
+      const auto& run = t.runs[r];
+      out += content.substr(at, run.start - at);
+      out += "{";
+      out += "-csnktfCpv"[int(run.category)];
+      out += ":";
+      out += content.substr(run.start, run.length);
+      out += "}";
+      at = run.start + run.length;
+    }
+    out += content.substr(at);
+    begin = nl == std::string_view::npos ? text.size() : nl + 1;
+  }
+  out += t.line_state.back() ? "\n[ends inside]" : "";
+  return out;
+}
+
+void syntax() {
+  using namespace fcsyntax;
+  // Every definition in syntax/ parses, and each is built in.
+  size_t files = 0;
+  for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(FC_TEST_SOURCE_DIR) / "syntax")) {
+    if (entry.path().extension() != ".json") continue;
+    ++files;
+    std::ifstream     in(entry.path());
+    std::stringstream text;
+    text << in.rdbuf();
+    try {
+      auto language = parse_language(text.str());
+      require(language_named(language.name) != nullptr, language.name + " is built in");
+    } catch (const std::exception& e) {
+      require(false, entry.path().filename().string() + " doesn't parse: " + e.what());
+    }
+  }
+  require(files >= 25 && languages().size() == files, "every definition is built in");
+  struct Case { const char* lang; const char* text; } cases[] = {
+    {"Swift", "/* a /* b */ c */ let x = 1\nlet s = \"\\(d[\"k\"]) done\"\nlet r = #\"say \"hi\"\"#\nlet m = \"\"\"\n  two \\(x)\n  \"\"\"\n@MainActor func f() {}\n#if DEBUG\nvar n = 0x200B...0x200F"},
+    {"Python", "def f(x):\n    '''doc\n    more'''\n    s = f\"{x}\" + r'\\d' + b\"x\"\n    return None  # done\n@dataclass\nclass A: pass\nMAX = 1_000"},
+    {"C++", "#include <vector>\n#include \"a.h\"\nauto s = R\"x(a \"quoted\" )\" b)x\";\nint n = 1'000; char c = 'c';\nstd::string_view v = u8\"x\"; // end\n/* open\nclose */ size_t k = sizeof(int);"},
+    {"Rust", "#[derive(Debug, Clone)]\nfn f<'a>(x: &'a str) -> char { 'a' }\nlet s = r#\"raw \"q\" \"#;\nprintln!(\"{}\", MAX_SIZE);\n/* outer /* inner */ still */ let b = b'x';"},
+    {"Lua", "local s = [==[ a ]] b ]==]\n--[[ block\ncomment ]] print(\"x\")\n-- line"},
+    {"JavaScript", "const t = `a ${f(`b ${c}`)} d`;\nconst r = /ab+c/gi; const d = a / b / c;\nlet x = 0x1F; // end"},
+    {"TypeScript", "interface A { readonly b: string }\nconst s = `x${y}\nz`;"},
+    {"Shell", "#!/bin/bash\necho \"$(ls\n  -l)\" ${x[@]+\"${x[@]}\"} $HOME # note\ncat <<EOF\ntext $x\nEOF\necho a#b"},
+    {"Markdown", "# Title\nText with `code` and ``` inside.\n```swift\nlet a = 1\n```\n#tag"},
+    {"JSON", "{\"key\": \"value\", \"n\": 12.5e-3, \"t\": true, \"z\": null}"},
+    {"YAML", "key: value # c\nlist:\n  - \"str\"\n  - it's fine\nflag: true"},
+    {"TOML", "[section]\nname = \"x\" # c\nmulti = '''\nraw\n'''"},
+    {"CMake", "# comment\nset(VAR \"v ${X}\")\nIF(WIN32)\n#[[ block\n]] message(STATUS [=[raw]=])"},
+    {"Objective-C", "#import <Foundation/Foundation.h>\n@interface Panel : NSObject\n@property (nonatomic) NSString *title;\n@end\nNSLog(@\"%@ \\\"x\\\"\", YES ? self.title : nil);"},
+    {"Go", "package main\nimport \"fmt\"\nfunc main() {\n\ts := `raw\nline`\n\tr := 'x'\n\tfmt.Println(len(s), r, nil, 1_000) // done\n}"},
+    {"Java", "@Override\npublic String name(final List<String> items) {\n  var text = \"\"\"\n    block\n    \"\"\";\n  return items.isEmpty() ? null : MAX_VALUE + 'c';\n}"},
+    {"Kotlin", "/* a /* b */ c */\nval s = \"hi ${user.name} \\\" there\"\nfun f(x: Int): String = \"\"\"\n  ${x}\n\"\"\"\n@JvmStatic data class A(val b: Long)"},
+    {"C#", "#region Setup\nvar s = $\"{name} is {age:D2}\";\nvar p = @\"C:\\dir\";\nstring v = \"x\" + 'c'; // note\npublic async Task<int> Run() => await Get();"},
+    {"SQL", "SELECT name, COUNT(*) AS n -- people\nFROM \"users\" u\nWHERE u.age > 18 AND u.city = 'Paris'\n/* end */ ORDER BY n DESC;"},
+    {"CSS", "@media (max-width: 600px) {\n  .box:hover { color: #fff; margin: 10px auto; }\n}\n/* note */\n$width: calc(100% - 2rem);\nfont-family: \"Helvetica\";"},
+    {"Makefile", "CC := clang\n# build all\nall: $(OBJS) main.o\n\t$(CC) -o $@ $^ \"flags\"\nifeq ($(OS),Darwin)\nendif"},
+    {"Dockerfile", "# syntax\nFROM alpine:3.20 AS base\nRUN apk add curl && echo \"$HOME\" # not a comment\nENV PATH=/usr/bin:${PATH}"},
+    {"INI", "; comment\n[core]\n\teditor = vim\n# another\nbare = true\npath=\"C:\\\\x\""},
+    {"Protobuf", "syntax = \"proto3\";\n// A person.\nmessage Person {\n  string name = 1;\n  repeated Phone phones = 4;\n}"},
+    {"C", "#define MAX 10\nint main(void) { return NULL; } /* c */"},
+  };
+  std::string got;
+  for (const auto& c : cases) {
+    const auto* lang = language_named(c.lang);
+    require(lang != nullptr, std::string("a language named ") + c.lang);
+    got += std::string("== ") + c.lang + "\n" + marked(*lang, c.text) + "\n";
+  }
+  const std::string_view expected = R"EXPECT(== Swift
+ {c:/* a /* b */ c */} {k:let} x = {n:1}
+ {k:let} s = {s:"\(}d[{s:"k"}]{s:) done"}
+ {k:let} r = {s:#"say "hi""#}
+ {k:let} m = {s:"""}
+*{s:  two \(}x{s:)}
+*{s:  """}
+ {p:@MainActor} {k:func} {f:f}() {}
+ {p:#if} DEBUG
+ {k:var} n = {n:0x200B}...{n:0x200F}
+== Python
+ {k:def} {f:f}(x):
+     {s:'''doc}
+*{s:    more'''}
+     s = {s:f"{x}"} + {s:r'\d'} + {s:b"x"}
+     {k:return} {C:None}  {c:# done}
+ {p:@dataclass}
+ {k:class} A: {k:pass}
+ {C:MAX} = {n:1_000}
+== C++
+ {p:#include} {s:<vector>}
+ {p:#include} {s:"a.h"}
+ {k:auto} s = {s:R"x(a "quoted" )" b)x"};
+ {t:int} n = {n:1'000}; {t:char} c = {s:'c'};
+ std::{t:string_view} v = {s:u8"x"}; {c:// end}
+ {c:/* open}
+*{c:close */} {t:size_t} k = {k:sizeof}({t:int});
+== Rust
+ {p:#[derive}({t:Debug}, {t:Clone})]
+ {k:fn} f<'a>(x: &'a {t:str}) -> {t:char} { {s:'a'} }
+ {k:let} s = {s:r#"raw "q" "#};
+ {f:println}!({s:"{}"}, {C:MAX_SIZE});
+ {c:/* outer /* inner */ still */} {k:let} b = {s:b'x'};
+== Lua
+ {k:local} s = {s:[==[ a ]] b ]==]}
+ {c:--[[ block}
+*{c:comment ]]} {f:print}({s:"x"})
+ {c:-- line}
+== JavaScript
+ {k:const} t = {s:`a ${}{f:f}({s:`b ${}c{s:}`}){s:} d`};
+ {k:const} r = {s:/ab+c/gi}; {k:const} d = a / b / c;
+ {k:let} x = {n:0x1F}; {c:// end}
+== TypeScript
+ {k:interface} A { {k:readonly} b: {t:string} }
+ {k:const} s = {s:`x${}y{s:}}
+*{s:z`};
+== Shell
+ {c:#!/bin/bash}
+ echo {s:"$(}ls
+*  -l{s:)"} {v:${x[@]+"${x[@]}"}} {v:$HOME} {c:# note}
+ cat {s:<<EOF}
+*{s:text $x}
+*{s:EOF}
+ echo a#b
+== Markdown
+ {k:# Title}
+ Text with {s:`code`} and {s:``` inside.}
+ {s:```swift}
+*{s:let a = 1}
+*{s:```}
+ #tag
+== JSON
+ {{v:"key"}: {s:"value"}, {v:"n"}: {n:12.5e-3}, {v:"t"}: {C:true}, {v:"z"}: {C:null}}
+== YAML
+ {v:key}: value {c:# c}
+ {v:list}:
+   - {s:"str"}
+   - it's fine
+ {v:flag}: {C:true}
+== TOML
+ {t:[section]}
+ {v:name} = {s:"x"} {c:# c}
+ {v:multi} = {s:'''}
+*{s:raw}
+*{s:'''}
+== CMake
+ {c:# comment}
+ {f:set}({C:VAR} {s:"v ${X}"})
+ {k:IF}({C:WIN32})
+ {c:#[[ block}
+*{c:]]} {f:message}({C:STATUS} {s:[=[raw]=]})
+== Objective-C
+ {p:#import} {s:<Foundation/Foundation.h>}
+ {p:@interface} {t:Panel} : {t:NSObject}
+ {p:@property} ({k:nonatomic}) {t:NSString} *title;
+ {p:@end}
+ {f:NSLog}({s:@"%@ \"x\""}, {C:YES} ? {k:self}.title : {C:nil});
+== Go
+ {k:package} main
+ {k:import} {s:"fmt"}
+ {k:func} {f:main}() {
+ 	s := {s:`raw}
+*{s:line`}
+ 	r := {s:'x'}
+ 	fmt.{f:Println}({f:len}(s), r, {C:nil}, {n:1_000}) {c:// done}
+ }
+== Java
+ {p:@Override}
+ {k:public} {t:String} {f:name}({k:final} {t:List}<{t:String}> items) {
+   {k:var} text = {s:"""}
+*{s:    block}
+*{s:    """};
+   {k:return} items.{f:isEmpty}() ? {C:null} : {C:MAX_VALUE} + {s:'c'};
+ }
+== Kotlin
+ {c:/* a /* b */ c */}
+ {k:val} s = {s:"hi ${}user.name{s:} \" there"}
+ {k:fun} {f:f}(x: {t:Int}): {t:String} = {s:"""}
+*{s:  ${}x{s:}}
+*{s:"""}
+ {p:@JvmStatic} {k:data} {k:class} {f:A}({k:val} b: {t:Long})
+== C#
+ {p:#region} {t:Setup}
+ {k:var} s = {s:$"{}name{s:} is {}age:D2{s:}"};
+ {k:var} p = {s:@"C:\dir"};
+ {t:string} v = {s:"x"} + {s:'c'}; {c:// note}
+ {k:public} {k:async} {t:Task}<{t:int}> {f:Run}() => {k:await} {f:Get}();
+== SQL
+ {k:SELECT} name, {f:COUNT}(*) {k:AS} n {c:-- people}
+ {k:FROM} {v:"users"} u
+ {k:WHERE} u.age > {n:18} {k:AND} u.city = {s:'Paris'}
+ {c:/* end */} {k:ORDER} {k:BY} n {k:DESC};
+== CSS
+ {p:@media} (max-width: {n:600px}) {
+   .box:hover { color: #fff; margin: {n:10px} {C:auto}; }
+ }
+ {c:/* note */}
+ {v:$width}: {f:calc}({n:100}% - {n:2rem});
+ {v:font-family}: {s:"Helvetica"};
+== Makefile
+ {v:CC} := clang
+ {c:# build all}
+ {v:all}: {v:$(OBJS)} main.o
+ 	{v:$(CC)} -o {v:$@} $^ {s:"flags"}
+ {k:ifeq} ({v:$(OS)},Darwin)
+ {k:endif}
+== Dockerfile
+ {c:# syntax}
+ {k:FROM} alpine:{n:3.20} {k:AS} base
+ {k:RUN} apk {k:add} curl && echo {s:"$HOME"} # not a comment
+ {k:ENV} PATH=/usr/bin:{v:${PATH}}
+== INI
+ {c:; comment}
+ {t:[core]}
+ 	{v:editor} = vim
+ {c:# another}
+ {v:bare} = {C:true}
+ {v:path}={s:"C:\\x"}
+== Protobuf
+ {k:syntax} = {s:"proto3"};
+ {c:// A person.}
+ {k:message} {t:Person} {
+   {t:string} name = {n:1};
+   {k:repeated} {t:Phone} phones = {n:4};
+ }
+== C
+ {p:#define} {C:MAX} {n:10}
+ {t:int} {f:main}({t:void}) { {k:return} {C:NULL}; } {c:/* c */}
+)EXPECT";
+  if (got != expected) std::cout << got;
+  require(got == expected, "each language's hard cases are colored as expected (the output above)");
+  // A file's language: its name, its extension in any case, then its first line.
+  auto named = [](std::string_view path, std::string_view first = {}) {
+    const auto* lang = language_for(path, first);
+    return lang ? lang->name : std::string("-");
+  };
+  require(named("src/main.rs") == "Rust" && named("CMakeLists.txt") == "CMake" && named("home/.zshrc") == "Shell", "by name and extension");
+  require(named("include/x.H") == "C++" && named("a.h") == "C++" && named("notes.txt") == "-", "extensions in any case; .h is C++");
+  require(named("tool", "#!/usr/bin/env -S python3.12 -u") == "Python" && named("run", "#!/bin/bash") == "Shell" && named("x", "#!/bin/nothing") == "-",
+          "by the first line");
+  // A line over 10 000 bytes has no runs, but its state goes on.
+  {
+    const auto* python = language_named("Python");
+    const auto  text   = "x = \"" + std::string(20000, 'a') + "\" + '''\nstill a string\n'''\ny = 1\n";
+    auto        t      = tokenize(*python, text);
+    require(t.lines() == 4 && t.line_first[1] == t.line_first[0], "a long line has no runs");
+    require(t.line_state[1] != 0 && t.line_state[3] == 0 && t.runs[t.line_first[1]].category == Category::String, "its state goes on");
+  }
+}
+
+// The tokenizer's speed over this repository's sources; fails under 100 MB/s.
+void syntax_speed() {
+  std::string text;
+  for (const auto& entry : std::filesystem::directory_iterator(std::filesystem::path(FC_TEST_SOURCE_DIR)))
+    if (entry.path().extension() == ".cpp") {
+      std::ifstream     in(entry.path());
+      std::stringstream ss;
+      ss << in.rdbuf();
+      text += ss.str();
+    }
+  const auto* cpp = fcsyntax::language_named("C++");
+  require(cpp && text.size() > 1000000, "a few megabytes of C++");
+  double best = 1e9;
+  for (int i = 0; i < 3; ++i) {
+    const auto start = std::chrono::steady_clock::now();
+    auto       t     = fcsyntax::tokenize(*cpp, text);
+    best             = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    require(t.line_state.back() == 0, "the sources end in plain code");
+  }
+  const double speed = double(text.size()) / best / 1e6;
+  std::cout << "tokenizer: " << int(speed) << " MB/s over " << text.size() / 1000 << " KB\n";
+  require(speed >= 100, "the tokenizer runs at 100 MB/s or more");
+}
+
+// Unimportant differences (spec 8.3): rule sets, the normal form of a line, blocks, pairs and marks.
+void rules() {
+  GitWorld world;
+  auto     dir = world.repo();
+  // One letter per changed line, in order: u unimportant, i important; then, with `marks`, each mark's text and whether it is quiet.
+  struct Result {
+    std::string lines, marks;
+    bool        only = false;
+    std::string note;
+  };
+  auto classify_diff = [&](const std::string& old_text, const std::string& new_text, DiffRuleSet set, const char* name) {
+    write(dir / (std::string("old.") + name), old_text);
+    write(dir / (std::string("new.") + name), new_text);
+    ProcessSpec spec;
+    spec.argv  = {world.git, "diff", "--no-index", "--no-color", "-U3", (dir / (std::string("old.") + name)).native(), (dir / (std::string("new.") + name)).native()};
+    auto files = parse_diff(run_process(spec).out);
+    require(!files.empty(), "a diff to classify");
+    const auto& file     = files.front();
+    const auto* language = fcsyntax::language_for(std::string("x.") + name);
+    auto        sides    = tokenize_sides(file, new_text, language, language);
+    auto        compiled = compile_rules({set});
+    std::string note;
+    auto        views = rule_views(*compiled, 0, file, sides ? &sides->old_tokens : nullptr, sides ? &sides->new_tokens : nullptr, note);
+    RuleLines   rules{&views, rule_set_for(*compiled, std::string("x.") + name)};
+    require(rules.set != nullptr, "the set applies");
+    auto        detail = line_changes(file, {}, &rules);
+    Result      out;
+    out.only = detail.unimportant_only;
+    out.note = note;
+    size_t index = 0;
+    for (const auto& hunk : file.hunks)
+      for (const auto& line : hunk.lines) {
+        const auto& d = detail.lines[index++];
+        if (line.kind != DiffLine::Kind::Added && line.kind != DiffLine::Kind::Removed) continue;
+        out.lines += d.flags & kLineUnimportant ? 'u' : 'i';
+        for (uint32_t k = 0; k < d.marks; ++k) {
+          const auto& m = detail.runs[d.run_start + k];
+          out.marks += (line.kind == DiffLine::Kind::Added ? "+" : "-") + line.text.substr(m.start, m.length) + (m.flags & kMarkUnimportant ? "~ " : "! ");
+        }
+      }
+    return out;
+  };
+  // Whitespace, each kind alone.
+  {
+    DiffRuleSet leading, trailing, amount, all;
+    leading.leading   = true;
+    trailing.trailing = true;
+    amount.amount     = true;
+    all.all_space     = true;
+    const std::string indent_a = "a\n  call(x);\nb\n", indent_b = "a\n      call(x);\nb\n";
+    require(classify_diff(indent_a, indent_b, leading, "txt").lines == "uu" && classify_diff(indent_a, indent_b, trailing, "txt").lines == "ii", "a reindent: leading");
+    const std::string trail_a = "a\ncall(x);\nb\n", trail_b = "a\ncall(x);   \nb\n";
+    require(classify_diff(trail_a, trail_b, trailing, "txt").lines == "uu" && classify_diff(trail_a, trail_b, leading, "txt").lines == "ii", "trailing spaces: trailing");
+    const std::string cols_a = "a\nint  x = 1;\nb\n", cols_b = "a\nint x    = 1;\nb\n";
+    require(classify_diff(cols_a, cols_b, amount, "txt").lines == "uu" && classify_diff(cols_a, cols_b, leading, "txt").lines == "ii", "realigned columns: amount");
+    const std::string comma_a = "a\nf(a,b)\nb\n", comma_b = "a\nf(a, b)\nb\n";
+    require(classify_diff(comma_a, comma_b, amount, "txt").lines == "ii" && classify_diff(comma_a, comma_b, all, "txt").lines == "uu", "a,b → a, b only with all");
+    DiffRuleSet ends;
+    ends.line_ends = true;
+    require(classify_diff("a\nline\nb\n", "a\nline\r\nb\n", ends, "txt").lines == "uu", "CRLF: line ends");
+    DiffRuleSet blank;
+    blank.blank_lines = true;
+    auto blanks = classify_diff("one\ntwo\nthree\nfour\n", "one\n\ntwo\nthree\n\nfour\n", blank, "txt");
+    require(blanks.lines == "uu" && blanks.only, "blank lines added");
+    auto gone = classify_diff("one\n\ntwo\nthree\n\nfour\n", "one\ntwo\nthree\nfour\n", blank, "txt");
+    require(gone.lines == "uu" && gone.only, "blank lines removed");
+    require(classify_diff("one\ntwo\n", "one\n\ntwo\n", amount, "txt").lines == "i", "a blank line matters without the rule");
+    DiffRuleSet letters;
+    letters.letter_case = true;
+    auto cased = classify_diff("a\nSELECT name FROM t;\nb\n", "a\nselect name from t;\nb\n", letters, "txt");
+    require(cased.lines == "uu" && cased.marks.find("-SELECT~") != std::string::npos, "letter case, with quiet marks: " + cased.marks);
+  }
+  // Comments.
+  {
+    DiffRuleSet comments;
+    comments.comments = true;
+    auto edited = classify_diff("int a;\nfoo();  // call foo\nint b;\n", "int a;\nfoo();    // calls foo once\nint b;\n", comments, "cpp");
+    require(edited.lines == "uu", "a comment edited at a line's end, the space before it too: " + edited.lines);
+    auto added = classify_diff("int a;\nint b;\n", "int a;\n// a note\nint b;\n", comments, "cpp");
+    require(added.lines == "u" && added.only, "a comment line added");
+    auto reflowed = classify_diff("int a;\n/* one two\n   three four */\nint b;\n", "int a;\n/* one\n   two three\n   four */\nint b;\n", comments, "cpp");
+    require(reflowed.lines == "uuuuu", "a block comment reflowed: " + reflowed.lines);
+    auto mixed = classify_diff("int a;\nx = 1; // one\nint b;\n", "int a;\nx = 2; // two\nint b;\n", comments, "cpp");
+    require(mixed.lines == "ii" && mixed.marks.find("-1!") != std::string::npos && mixed.marks.find("-one~") != std::string::npos,
+            "the number matters, the comment's words don't: " + mixed.marks);
+    auto commented_out = classify_diff("int a;\ncall();\nint b;\n", "int a;\n/*\ncall();\n*/\nint b;\n", comments, "cpp");
+    require(commented_out.lines.find('i') != std::string::npos, "code commented out with /* and */ lines matters: " + commented_out.lines);
+    auto python = classify_diff("a = 1\nb = 2\nc = 3\n", "a = 1\n# b = 2\nc = 3\n", comments, "py");
+    require(python.lines == "iu", "the removed code matters, the new comment line doesn't: " + python.lines);
+    auto in_string = classify_diff("int a;\ns = \"// old\";\nint b;\n", "int a;\ns = \"// new\";\nint b;\n", comments, "cpp");
+    require(in_string.lines == "ii", "a // inside a string is not a comment");
+    auto no_language = classify_diff("a\nx // one\nb\n", "a\nx // two\nb\n", comments, "txt");
+    require(no_language.lines == "ii", "without a language there are no comments to take out");
+  }
+  // Patterns.
+  {
+    DiffRuleSet stamps;
+    stamps.text_patterns = {"\\b[0-9a-f]{7,40}\\b"};
+    auto stamp = classify_diff("name\nREV=0123abc\nend\n", "name\nREV=9f8e7d6c5b\nend\n", stamps, "txt");
+    require(stamp.lines == "uu" && stamp.only, "a version stamp as text matching");
+    DiffRuleSet includes;
+    includes.line_patterns = {"^\\s*#include\\b"};
+    auto inc = classify_diff("#include <a>\nint x;\n", "#include <b>\n#include <c>\nint x;\n", includes, "cpp");
+    require(inc.lines == "uuu", "include lines as lines matching");
+    auto half = check_pattern("\\xA9", "caf\xc3\xa9!");
+    require(half.ok && half.ranges.size() == 1 && half.ranges[0].first == 3 && half.ranges[0].second == 5, "a match inside a character is widened to it");
+    auto bad = check_pattern("(unclosed", "x");
+    require(!bad.ok && !bad.message.empty() && bad.position >= 0, "an invalid pattern says why and where: " + bad.message);
+    auto states = pattern_states(*compile_rules({DiffRuleSet{"x", {}, false, false, false, false, false, false, false, false, {"[z-a]"}, {}}}));
+    require(states.size() == 1 && !states[0].ok, "a pattern that doesn't compile is reported");
+    // A pattern that makes matching give up is switched off, and the document still arrives.
+    DiffRuleSet hostile;
+    hostile.text_patterns = {"(a+)+$"};
+    const std::string line_a = std::string(9000, 'a') + "b";
+    auto              compiled = compile_rules({hostile});
+    write(dir / "old.txt", "x\n" + line_a + "1\ny\n");
+    write(dir / "new.txt", "x\n" + line_a + "2\ny\n");
+    ProcessSpec spec;
+    spec.argv = {world.git, "diff", "--no-index", "--no-color", (dir / "old.txt").native(), (dir / "new.txt").native()};
+    auto        file = parse_diff(run_process(spec).out).at(0);
+    std::string note;
+    auto        views = rule_views(*compiled, 0, file, nullptr, nullptr, note);
+    require(views.size() == file.hunks[0].lines.size() && pattern_states(*compiled)[0].off && !note.empty(), "a hostile pattern is switched off: " + note);
+    // The budget: patterns stop after 100 ms in one document.
+    DiffRuleSet slow;
+    slow.text_patterns = {"x*x*y"};
+    std::string many_a, many_b;
+    for (int i = 0; i < 1500; ++i) {
+      many_a += std::string(1000, 'x') + "1\n";
+      many_b += std::string(1000, 'x') + "2\n";
+    }
+    write(dir / "old.txt", many_a);
+    write(dir / "new.txt", many_b);
+    auto       big     = parse_diff(run_process(spec).out).at(0);
+    auto       started = std::chrono::steady_clock::now();
+    std::string slow_note;
+    rule_views(*compile_rules({slow}), 0, big, nullptr, nullptr, slow_note);
+    const auto took = std::chrono::steady_clock::now() - started;
+    require(!slow_note.empty() && took < std::chrono::seconds(2), "the patterns stop after their budget: " + slow_note);
+  }
+  // Masks: the first set that matches applies; one without masks matches everything.
+  {
+    require(mask_matches("*.swift", "Sources/App/View.SWIFT") && mask_matches("*.c; *.h", "a/b.h") && !mask_matches("*.c;*.h", "a/b.hpp"), "masks by name");
+    require(mask_matches("src/*.cpp", "src/a/b.cpp") && !mask_matches("src/*.cpp", "test/b.cpp"), "a mask with a / matches the path");
+    DiffRuleSet swift, others;
+    swift.masks    = {"*.swift"};
+    swift.comments = true;
+    others.amount  = true;
+    auto   compiled = compile_rules({swift, others});
+    size_t index    = 9;
+    require(rule_set_for(*compiled, "a/b.swift", &index) && index == 0, "the first matching set");
+    require(rule_set_for(*compiled, "a/b.py", &index) && index == 1, "all other files");
+    DiffRuleSet nothing;
+    require(rule_set_for(*compile_rules({nothing}), "a.txt") == nullptr, "a set with no rule on does nothing");
+  }
+}
+
+// Changes inside a line (spec 8.1): pairs by similarity, and what changed inside each pair. No Git needed.
+void detail() {
+  auto one = [](std::string_view a, std::string_view b) { return diff_pair(a, b); };
+  auto text = [](std::string_view line, uint32_t start, uint32_t length) { return std::string(line.substr(start, length)); };
+  // A reindented line: only its leading space changed.
+  {
+    auto d = one("  foo(bar);", "    foo(bar);");
+    require(!d.too_changed && d.changes.size() == 1 && d.changes[0].whitespace, "a reindent is one whitespace change");
+    require(d.changes[0].a_length == 0 && d.changes[0].b_length == 2, "only the part of the space that differs");
+  }
+  // One identifier renamed.
+  {
+    std::string_view a = "return window.frame;", b = "return terminal.frame;";
+    auto             d = one(a, b);
+    require(d.changes.size() == 1 && !d.changes[0].whitespace, "one rename is one change");
+    require(text(a, d.changes[0].a_start, d.changes[0].a_length) == "window" && text(b, d.changes[0].b_start, d.changes[0].b_length) == "terminal",
+            "the renamed word is the change");
+  }
+  // Two changes join over a short gap without a word, and not over a word.
+  {
+    std::string_view a = "f(a.b)", b = "f(c.d)";
+    auto             d = one(a, b);
+    require(d.changes.size() == 1 && text(a, d.changes[0].a_start, d.changes[0].a_length) == "a.b" && text(b, d.changes[0].b_start, d.changes[0].b_length) == "c.d",
+            "joined over one character");
+    auto apart = one("f(a, x, b)", "f(c, x, d)");
+    size_t tokens = 0;
+    for (const auto& c : apart.changes) tokens += !c.whitespace;
+    require(tokens == 2, "not joined over a word");
+  }
+  // Too much changed: the pair keeps no marks.
+  {
+    auto d = one("a b c d", "d c b a");
+    require(d.too_changed && d.changes.empty(), "the 70 % cutoff");
+  }
+  // Space where one side has none, and trailing space.
+  {
+    std::string_view a = "f(a,b)  ", b = "f(a, b)";
+    auto             d = one(a, b);
+    require(d.changes.size() == 2 && d.changes[0].whitespace && d.changes[1].whitespace, "two space changes");
+    require(d.changes[0].a_length == 0 && text(b, d.changes[0].b_start, d.changes[0].b_length) == " ", "a space put in");
+    require(text(a, d.changes[1].a_start, d.changes[1].a_length) == "  " && d.changes[1].b_length == 0, "trailing space taken out");
+  }
+  // Characters of more than one byte: a mark never starts or ends inside one.
+  {
+    std::string_view a = "x = \"a\xe2\x86\x92" "b\"", b = "x = \"a\xe2\x87\x92" "b\"";
+    auto             d = one(a, b);
+    require(d.changes.size() == 1 && d.changes[0].a_start == 6 && d.changes[0].a_length == 3 && d.changes[0].b_length == 3, "an arrow is one token");
+    auto w = one("na\xc3\xafve caf\xc3\xa9", "na\xc3\xafve cafe");
+    require(w.changes.size() == 1 && w.changes[0].a_start == 7 && w.changes[0].a_length == 5, "a word with accents stays whole");
+  }
+  // A line over 10 000 bytes: marks from its common start and end, moved to whole characters.
+  {
+    std::string a = std::string(10000, 'x') + "caf\xc3\xa9" + std::string(10000, 'y');
+    std::string b = std::string(10000, 'x') + "caf\xc3\xa8" + std::string(10000, 'y');
+    auto        d = one(a, b);
+    require(d.changes.size() == 1 && d.changes[0].a_start == 10003 && d.changes[0].a_length == 2 && d.changes[0].b_length == 2, "a long line's middle");
+  }
+  // Pairing a block, through a parsed diff with two hunks.
+  {
+    const std::string diff =
+        "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n"
+        "@@ -1,4 +1,5 @@\n"
+        " context\n"
+        "-let width = frame.width\n"
+        "-let height = frame.height\n"
+        "-return width * height\n"
+        "+let width = bounds.width\n"
+        "+print(\"something else entirely\")\n"
+        "+let height = bounds.height\n"
+        "+return width * height * scale\n"
+        "@@ -20,3 +21,3 @@\n"
+        "-REV=0123456789abcdef0123\n"
+        "+REV=fedcba98765432100123\n"
+        " end\n"
+        "-unrelated words here\n"
+        "+completely different text\n";
+    auto files = parse_diff(diff);
+    require(files.size() == 1 && files[0].hunks.size() == 2, "the fixture parses");
+    auto d = line_changes(files[0]);
+    require(d.lines.size() == 13, "one detail per hunk line");
+    // Hunk 1: 0 context, 1–3 removed, 4–7 added. Hunk 2: 8 removed, 9 added, 10 context, 11 removed, 12 added.
+    require(d.lines[1].pair == 4 && d.lines[4].pair == 1, "width pairs with width");
+    require(d.lines[2].pair == 6 && d.lines[6].pair == 2, "height pairs with height past the inserted line");
+    require(d.lines[3].pair == 7 && d.lines[5].pair == -1, "the inserted line stays alone");
+    require(d.lines[8].pair == 9, "REV=<hash> pairs: a word weighs the same however long");
+    require(d.lines[11].pair == -1 && d.lines[12].pair == -1, "unrelated lines don't pair");
+    require(d.lines[0].marks == 0 && d.lines[5].marks == 0, "context and lone lines have no marks");
+    // Marks lie in order, each line's together.
+    uint32_t next = 0;
+    for (const auto& l : d.lines) {
+      if (!l.marks) continue;
+      require(l.run_start == next, "runs follow one another");
+      for (uint32_t k = 1; k < l.marks; ++k) require(d.runs[l.run_start + k - 1].start < d.runs[l.run_start + k].start, "marks sorted by start");
+      next = l.run_start + l.marks;
+    }
+    require(next == d.runs.size(), "every run belongs to a line");
+    const auto& m = d.runs[d.lines[4].run_start];
+    require(d.lines[4].marks == 1 && m.start == 12 && m.length == 6, "bounds is the mark of the added width line");
+  }
+  // A "no newline" marker inside a block doesn't split it.
+  {
+    auto files = parse_diff("diff --git a/g b/g\n--- a/g\n+++ b/g\n@@ -1 +1 @@\n-last line\n\\ No newline at end of file\n+last line!\n");
+    auto d     = line_changes(files.at(0));
+    require(d.lines.size() == 3 && d.lines[0].pair == 2, "paired across the marker");
+  }
+  // A block too large for the full pairing is paired the cheap way and still pairs similar lines.
+  {
+    std::string diff = "diff --git a/h b/h\n--- a/h\n+++ b/h\n@@ -1,3 +1,3 @@\n";
+    for (int i = 0; i < 3; ++i) diff += "-value_" + std::to_string(i) + " = compute(" + std::to_string(i) + ")\n";
+    for (int i = 0; i < 3; ++i) diff += "+value_" + std::to_string(i) + " = compute(" + std::to_string(i) + ", fast)\n";
+    LineChangeOptions small;
+    small.block_cells = 4;
+    auto d            = line_changes(parse_diff(diff).at(0), small);
+    require(d.cheap && d.lines[0].pair == 3 && d.lines[1].pair == 4 && d.lines[2].pair == 5, "the cheap way pairs in order");
+  }
+  // The old text rebuilt from the new one and the hunks equals the real old text, for several hunks, the edges, -w, a new
+  // and a deleted file; and syntax runs land on their lines.
+  {
+    GitWorld world;
+    auto     dir = world.repo();
+    auto     run_diff = [&](const std::string& old_text, const std::string& new_text, std::vector<std::string> options) {
+      write(dir / "old.py", old_text);
+      write(dir / "new.py", new_text);
+      ProcessSpec spec;
+      spec.argv = {world.git, "diff", "--no-index", "--no-color"};
+      for (auto& o : options) spec.argv.push_back(o);
+      spec.argv.push_back((dir / "old.py").native());
+      spec.argv.push_back((dir / "new.py").native());
+      auto files = parse_diff(run_process(spec).out);
+      return files.empty() ? DiffFile{} : files.front();
+    };
+    std::string old_text, new_text;
+    for (int i = 1; i <= 40; ++i) old_text += "line_" + std::to_string(i) + " = " + std::to_string(i) + "\n";
+    new_text = old_text;
+    auto replace = [&](const std::string& from, const std::string& to) { new_text.replace(new_text.find(from), from.size(), to); };
+    replace("line_1 = 1\n", "line_1 = 100\n");
+    replace("line_12 = 12\n", "");
+    replace("line_25 = 25\n", "line_25 = 25\nadded = True\n");
+    replace("line_40 = 40\n", "line_40 = 41\n");
+    for (const char* context : {"-U0", "-U1", "-U3"}) {
+      auto file = run_diff(old_text, new_text, {context});
+      require(file.hunks.size() >= 2, "a diff with several hunks");
+      auto rebuilt = old_text_from(file, new_text);
+      require(rebuilt && *rebuilt == old_text, std::string("the old text rebuilt with ") + context);
+    }
+    // With -w a whitespace-only change is context with the new side's text: rebuilt, it differs in whitespace only.
+    {
+      auto spaced = new_text;
+      spaced.replace(spaced.find("line_5 = 5"), 10, "line_5  =  5");
+      auto file = run_diff(old_text, spaced, {"-w", "-U3"});
+      auto rebuilt = old_text_from(file, spaced);
+      require(rebuilt && rebuilt->find("line_5  =  5") != std::string::npos, "with -w the rebuilt text has the new spacing");
+    }
+    // A text that doesn't agree with the diff: no rebuild, no colors.
+    {
+      auto file = run_diff(old_text, new_text, {"-U3"});
+      auto other = new_text;
+      other.replace(other.find("line_2 = 2"), 10, "line_2 = 9");
+      require(!old_text_from(file, other), "a context line that differs from the text");
+      DiffDetail detail = line_changes(file);
+      require(!add_syntax(file, other, fcsyntax::language_named("Python"), fcsyntax::language_named("Python"), detail), "no colors then");
+    }
+    // A CR at the end of the text's lines (a working tree with CRLF, LF in the diff) still agrees.
+    {
+      auto file = run_diff(old_text, new_text, {"-U3"});
+      std::string crlf;
+      for (char c : new_text) crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
+      require(old_text_from(file, crlf).has_value(), "CRLF in the text, LF in the diff");
+    }
+    // A new and a deleted file: the document's own lines are the whole text.
+    {
+      auto added = run_diff("", new_text, {"-U3"});
+      require(old_text_from(added, new_text) == std::string(), "a new file has no old text");
+      auto deleted = run_diff(old_text, "", {"-U3"});
+      require(old_text_from(deleted, "") == old_text, "a deleted file's old text is its removed lines");
+    }
+    // Runs: a hunk that starts inside a comment opened above it, and a removed line colored from the old text.
+    {
+      std::string before = "x = 1\n'''\nstarts a string\n";
+      for (int i = 0; i < 10; ++i) before += "inside " + std::to_string(i) + "\n";
+      before += "'''\nname = 'old'\n";
+      std::string after = before;
+      after.replace(after.find("inside 7"), 8, "inside 8!");
+      after.replace(after.find("name = 'old'"), 12, "name = 100");
+      auto file   = run_diff(before, after, {"-U1"});
+      auto detail = line_changes(file);
+      require(add_syntax(file, after, fcsyntax::language_named("Python"), fcsyntax::language_named("Python"), detail) && detail.language == "Python",
+              "colors added");
+      size_t index = 0;
+      for (const auto& hunk : file.hunks)
+        for (const auto& line : hunk.lines) {
+          const auto& d = detail.lines[index++];
+          auto        kinds = std::string();
+          for (uint32_t k = 0; k < d.syntax; ++k) kinds += "-csnktfCpv"[detail.runs[d.run_start + d.marks + k].kind];
+          if (line.text.rfind("inside", 0) == 0) require(kinds == "s", "a line inside the string is string: " + line.text);
+          if (line.text == "name = 'old'") require(line.kind == DiffLine::Kind::Removed && kinds == "s", "the removed line's string, from the old text");
+          if (line.text == "name = 100") require(line.kind == DiffLine::Kind::Added && kinds == "n", "the added line's number, from the new text");
+          // Marks come first, then the syntax runs.
+          for (uint32_t k = 0; k < d.marks; ++k) require(detail.runs[d.run_start + k].kind == 0, "marks first");
+        }
+    }
+  }
+}
+
 
 void patch() {
   GitWorld     world;
@@ -1134,6 +1846,23 @@ void undo() {
     for (size_t i = 0; i < doc.lines.size(); ++i)
       if (doc.lines[i].kind == 1 && doc.lines[i].text.find("end") != std::string::npos) row = int64_t(i);
     require(row >= 0, "the added line is in the diff");
+    // The edited return line is paired with its new text, as rows of the list (the hunk header counted), and marked.
+    int64_t old_return = -1, new_return = -1;
+    for (size_t i = 0; i < doc.lines.size(); ++i) {
+      if (doc.lines[i].text.find("return") == std::string::npos) continue;
+      if (doc.lines[i].kind == 2) old_return = int64_t(i);
+      if (doc.lines[i].kind == 1) new_return = int64_t(i);
+    }
+    require(old_return > 0 && new_return > 0 && doc.lines[size_t(old_return)].pair == new_return && doc.lines[size_t(new_return)].pair == old_return,
+            "the edited line pairs by row");
+    const auto& marked = doc.lines[size_t(new_return)];
+    require(marked.mark_count == 1 && doc.runs.at(marked.run_start).start == 9 && doc.runs.at(marked.run_start).length == 1, "the new number is marked");
+    // The same diff ignoring whitespace is not what git would apply: no patch is made from it (spec 7.3).
+    query.ignore_whitespace = true;
+    auto wkey = fce::git_request_diff(tab, query);
+    settle([&] { return fce::git_diff(tab, wkey).loaded; }, "the diff ignoring whitespace loads");
+    require(fce::git_apply_lines(tab, wkey, {0}, 0) == 0 && fce::git_apply_lines(tab, wkey, {0}, 2) == 0,
+            "lines of a diff ignoring whitespace are neither staged nor discarded");
     check("discard lines", [&] { return fce::git_apply_lines(tab, key, {row}, 2); });
   }
   // Stashes: push with an untracked file and a staged change, pop, drop, apply.
@@ -1705,7 +2434,7 @@ int main(int argc, char** argv) {
     found = true;                      \
   }
       RUN(process) RUN(program) RUN(parse) RUN(discover) RUN(status) RUN(refs) RUN(log) RUN(watch) RUN(service) RUN(graph) RUN(history)
-      RUN(commit) RUN(diff) RUN(patch) RUN(snapshots) RUN(search) RUN(merge3) RUN_ENGINE(rewrite) RUN_ENGINE(undo) RUN_ENGINE(apply) RUN_ENGINE(blame) RUN_ENGINE(tree) RUN_ENGINE(remote)
+      RUN(commit) RUN(diff) RUN(detail) RUN(rules) RUN(syntax) RUN(syntax_speed) RUN(patch) RUN(snapshots) RUN(search) RUN(merge3) RUN_ENGINE(rewrite) RUN_ENGINE(undo) RUN_ENGINE(apply) RUN_ENGINE(blame) RUN_ENGINE(tree) RUN_ENGINE(remote)
       require(found, "unknown git case " + name);
     }
   } catch (const std::exception& e) {

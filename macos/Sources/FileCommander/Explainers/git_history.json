@@ -35,6 +35,7 @@
       "git_unfold_all",
       "git_fold_all",
       "git_toggle_whitespace",
+      "git_toggle_unimportant",
       "git_toggle_wrap",
       "git_more_context",
       "git_less_context",
@@ -297,6 +298,54 @@
     {
       "pause": 1500,
       "id": "git_history.a-c25a6c3880-2"
+    },
+    {
+      "caption": "What changed inside a line",
+      "sub": "The changed characters are marked, and the text has the colors of the Editor's theme",
+      "id": "git_history.a-5976721028-1",
+      "presentation": {
+        "id": "git_history.what-changed-inside-a-line",
+        "title": "What changed inside a line",
+        "narration": "What changed inside a line. The changed characters are marked, and the text has the colors of the Editor's theme.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "pause": 1500,
+      "id": "git_history.a-c25a6c3880-3"
+    },
+    {
+      "caption": "Unimportant differences",
+      "sub": "Settings › Git › Diff Rules say what doesn't matter; Ignore Unimportant Differences hides it",
+      "id": "git_history.a-0335e4ac5d-1",
+      "presentation": {
+        "id": "git_history.unimportant-differences",
+        "title": "Unimportant differences",
+        "narration": "Unimportant differences. Settings › Git › Diff Rules say what doesn't matter; Ignore Unimportant Differences hides it.",
+        "trailing_hold": 0.35,
+        "lead_in": 0.12
+      }
+    },
+    {
+      "keys": [
+        "@git_toggle_unimportant"
+      ],
+      "id": "git_history.a-425cbdebe1-1"
+    },
+    {
+      "pause": 1200,
+      "id": "git_history.a-538d34278b-1"
+    },
+    {
+      "keys": [
+        "@git_toggle_unimportant"
+      ],
+      "id": "git_history.a-425cbdebe1-2"
+    },
+    {
+      "pause": 600,
+      "id": "git_history.a-79e624f018-1"
     },
     {
       "caption": "Folded merges",

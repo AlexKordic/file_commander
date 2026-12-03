@@ -67,6 +67,7 @@ if [[ -n "$fresh" ]]; then
   place "$fresh" fresh
   say "installed $fresh"
 fi
+macos/tools/copy_fresh_themes.sh "$app" > /dev/null
 
 # The filecommander: URL scheme (fc git), for bundles made before it existed.
 plist="$app/Contents/Info.plist"

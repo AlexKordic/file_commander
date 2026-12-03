@@ -1,0 +1,16 @@
+{
+  "name": "Markdown",
+  "extensions": ["md", "markdown"],
+  "numbers": false,
+  "block_comments": [
+    {"open": "<!--", "close": "-->", "multiline": true}
+  ],
+  "strings": [
+    {"open": "```", "close": "```", "multiline": true, "line_start": true, "close_line_start": true},
+    {"open": "~~~", "close": "~~~", "multiline": true, "line_start": true, "close_line_start": true},
+    {"open": "`", "close": "`"}
+  ],
+  "line_rules": [
+    {"prefix": "#", "category": "keyword", "need_space": true}
+  ]
+}

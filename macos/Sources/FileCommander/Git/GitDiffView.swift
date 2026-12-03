@@ -208,23 +208,90 @@ class GitDiffCanvas: NSView {
     scrollToVisible(NSRect(x: 0, y: r.minY, width: 1, height: r.height + CGFloat(extraRows) * lineHeight))
   }
 
-  /// Draws `text` from `x`, broken at `breaks`, one piece per row from `y`, clipped to `clip`.
-  func drawText(_ text: String, breaks: [Int], x: CGFloat, y: CGFloat, clip: NSRect, attributes: [NSAttributedString.Key: Any]) {
+  /// Draws `text` from `x`, broken at `breaks`, one piece per row from `y`, clipped to `clip`. Syntax runs take their colors
+  /// from `palette`; change marks get `markColor` behind them; both are sorted UTF-16 ranges of the text. Rows outside what is
+  /// being drawn are skipped.
+  func drawText(_ text: String, marks: [GitShownRun] = [], markColor: NSColor? = nil, quietMarkColor: NSColor? = nil, syntax: [GitShownRun] = [],
+                palette: GitSyntaxPalette? = nil, breaks: [Int], x: CGFloat, y: CGFloat, clip: NSRect, attributes: [NSAttributedString.Key: Any]) {
     NSGraphicsContext.saveGraphicsState()
     NSBezierPath.clip(clip)
-    if breaks.isEmpty {
-      (text as NSString).draw(at: NSPoint(x: x, y: y), withAttributes: attributes)
-    } else {
-      let string = text as NSString
-      let starts = [0] + breaks
-      for (row, start) in starts.enumerated() {
-        let end = row + 1 < starts.count ? starts[row + 1] : string.length
-        string.substring(with: NSRange(location: start, length: end - start))
-          .draw(at: NSPoint(x: x, y: y + CGFloat(row) * lineHeight), withAttributes: attributes)
+    let visible = NSGraphicsContext.current?.cgContext.boundingBoxOfClipPath ?? clip
+    let string = text as NSString
+    let starts = [0] + breaks
+    let marking = markColor != nil && !marks.isEmpty, coloring = palette != nil && !syntax.isEmpty
+    var firstMark = 0, firstRun = 0
+    // Within a row, each run in turn: the ranges of those that cross it.
+    func crossing(_ runs: [GitShownRun], from first: inout Int, _ start: Int, _ end: Int, _ body: (GitShownRun, NSRange) -> Void) {
+      while first < runs.count && Int(runs[first].end) <= start { first += 1 }
+      var k = first
+      while k < runs.count && Int(runs[k].start) < end {
+        let from = max(Int(runs[k].start), start) - start, to = min(Int(runs[k].end), end) - start
+        if to > from { body(runs[k], NSRange(location: from, length: to - from)) }
+        k += 1
       }
+    }
+    for (row, start) in starts.enumerated() {
+      let rowY = y + CGFloat(row) * lineHeight
+      guard rowY < visible.maxY, rowY + lineHeight > visible.minY else { continue }
+      let end = row + 1 < starts.count ? starts[row + 1] : string.length
+      let piece = breaks.isEmpty ? text : string.substring(with: NSRange(location: start, length: end - start))
+      guard marking || coloring else {
+        (piece as NSString).draw(at: NSPoint(x: x, y: rowY), withAttributes: attributes)
+        continue
+      }
+      let attributed = NSMutableAttributedString(string: piece, attributes: attributes)
+      if coloring, let palette {
+        crossing(syntax, from: &firstRun, start, end) { run, range in
+          guard let style = palette.styles[run.kind] else { return }
+          attributed.addAttribute(.foregroundColor, value: style.color, range: range)
+          if style.bold || style.italic, let font = attributes[.font] as? NSFont {
+            attributed.addAttribute(.font, value: styled(font, bold: style.bold, italic: style.italic), range: range)
+          }
+        }
+      }
+      if marking, let markColor {
+        // A mark the rules call unimportant is drawn quieter (spec 8.3).
+        crossing(marks, from: &firstMark, start, end) { run, range in
+          let color = run.flags & GitDiffRun.unimportant != 0 ? quietMarkColor ?? markColor : markColor
+          attributed.addAttribute(.backgroundColor, value: color, range: range)
+        }
+      }
+      attributed.draw(at: NSPoint(x: x, y: rowY))
     }
     NSGraphicsContext.restoreGraphicsState()
   }
+
+  private var styledFonts: [String: NSFont] = [:]
+  /// The diff's font in bold or italic, for a theme that asks for them.
+  private func styled(_ font: NSFont, bold: Bool, italic: Bool) -> NSFont {
+    let key = "\(font.fontName) \(font.pointSize) \(bold) \(italic)"
+    if let found = styledFonts[key] { return found }
+    var traits: NSFontTraitMask = []
+    if bold { traits.insert(.boldFontMask) }
+    if italic { traits.insert(.italicFontMask) }
+    let made = NSFontManager.shared.convert(font, toHaveTrait: traits)
+    styledFonts[key] = made
+    return made
+  }
+
+  /// The syntax colors; nil draws the text in one color.
+  var palette: GitSyntaxPalette? {
+    didSet { if palette != oldValue { needsDisplay = true } }
+  }
+
+  /// The colors behind the changed characters of an added and of a removed line (spec 8.1), and behind those the rules say
+  /// don't matter (spec 8.3).
+  func markColors() -> (added: NSColor, removed: NSColor, quiet: NSColor) {
+    (theme?.nsColor("git.diff.added.text") ?? NSColor.systemGreen.withAlphaComponent(0.3),
+     theme?.nsColor("git.diff.removed.text") ?? NSColor.systemRed.withAlphaComponent(0.3),
+     theme?.nsColor("git.diff.unimportant.mark") ?? NSColor.secondaryLabelColor.withAlphaComponent(0.18))
+  }
+
+  /// The text color of a line the rules say doesn't matter.
+  func quietTextColor() -> NSColor { theme?.nsColor("git.diff.unimportant.text") ?? .secondaryLabelColor }
+
+  /// What an unimportant line's tint is multiplied by.
+  static let quietTint: CGFloat = 0.45
 
   // MARK: Sideways
 
@@ -259,7 +326,10 @@ class GitDiffCanvas: NSView {
   }
 
   override func setFrameSize(_ newSize: NSSize) {
+    let resized = newSize != frame.size
     super.setFrameSize(newSize)
+    // The layer keeps its old picture when only the frame changes: a diff that got shorter (Ignore Whitespace, fewer context lines) showed its rows a row too low with the last one cut off.
+    if resized { needsDisplay = true }
     if scrollX > 0 { scrollSideways(to: scrollX) }
   }
 
@@ -423,9 +493,19 @@ class GitDiffCanvas: NSView {
 /// A diff drawn natively, line by line: what the Git view shows for every diff, by the user's choice of 2026-12-02 over Fresh
 /// pictures (spec 20.4). Read-only; it draws only the lines in view, so a long diff costs what is on screen.
 final class GitDiffLinesView: GitDiffCanvas {
+  /// The document's runs, which the lines' `runStart` and counts point into; set before `lines`.
+  var runs: [GitDiffRun] = []
+  /// The document shown, so a SwiftUI update reloads only when it changed.
+  var shownDocument: (query: GitDiffQuery, version: UInt64)?
   var lines: [GitDiffLine] = [] {
     didSet {
-      shown = lines.map { $0.kind == .hunkHeader ? $0.text : GitDiffLinesView.visible($0.text) }
+      var builder = GitLineBuilder()
+      let runs = runs
+      shown = lines.map { line in
+        guard line.kind != .hunkHeader else { return GitShownLine(text: line.text) }
+        return builder.build(line.text, marks: Self.slice(runs, line.runStart, line.markCount),
+                             syntax: Self.slice(runs, line.runStart + line.markCount, line.syntaxCount))
+      }
       gutterDigits = max(3, String(lines.reduce(0) { max($0, $1.oldLine, $1.newLine) }).count)
       if let cursor = cursorLine, cursor >= lines.count { cursorLine = lines.isEmpty ? nil : lines.count - 1 }
       anchorLine = nil
@@ -446,20 +526,48 @@ final class GitDiffLinesView: GitDiffCanvas {
   var anchorLine: Int? { didSet { needsDisplay = true } }
   weak var controller: GitController?
   private var actionRects: [(row: Int, action: Int, rect: NSRect)] = []
-  /// Each line's text as drawn: tabs expanded, hidden characters made visible.
-  private var shown: [String] = []
+  /// Each line as drawn: tabs expanded, hidden characters made visible, its marks in that text.
+  private var shown: [GitShownLine] = []
   private var gutterDigits = 3
 
+  /// A line's runs of one kind in the document's run list; empty when they don't fit in it.
+  static func slice(_ runs: [GitDiffRun], _ start: Int, _ count: Int) -> ArraySlice<GitDiffRun> {
+    count > 0 && start >= 0 && start + count <= runs.count ? runs[start..<start + count] : []
+  }
+
+  /// For each shown row, the document's row it stands for (spec 8.3: rows hide under Ignore Unimportant Differences).
+  private(set) var documentRows: [Int] = []
+  /// Per hunk, how many changed lines are hidden in it.
+  private(set) var hiddenByHunk: [Int: Int] = [:]
+  private var shownHiding = false
+
+  /// Shows a document, unless it is the one shown; with `hiding`, its unimportant changes are hidden.
+  func show(_ diff: GitDiff, query: GitDiffQuery, hiding: Bool = false) {
+    if let shownDocument, shownDocument.query == query, shownDocument.version == diff.version, shownHiding == hiding, documentRows.count == lines.count,
+       !lines.isEmpty || diff.lines.isEmpty { return }
+    shownDocument = (query, diff.version)
+    shownHiding = hiding
+    let presentation = GitDiffPresentation.make(diff, hiding: hiding)
+    documentRows = presentation.rows
+    hiddenByHunk = presentation.hidden
+    runs = diff.runs
+    lines = presentation.lines
+  }
+
+  /// The document's row of a shown row.
+  func documentRow(_ row: Int) -> Int { documentRows.indices.contains(row) && documentRows.count == lines.count ? documentRows[row] : row }
+
   /// The rows the stage and discard commands act on: the chosen lines, else the hunk under the cursor.
+  /// As rows of the document, which staging acts on; a hidden or context row is never chosen.
   func rows() -> [Int]? {
     guard let cursor = cursorLine, lines.indices.contains(cursor) else { return nil }
     if let anchor = anchorLine, anchor != cursor {
-      return Array(min(anchor, cursor)...max(anchor, cursor)).filter { lines[$0].kind == .added || lines[$0].kind == .removed }
+      return Array(min(anchor, cursor)...max(anchor, cursor)).filter { lines[$0].kind == .added || lines[$0].kind == .removed }.map(documentRow)
     }
-    if lines[cursor].kind == .added || lines[cursor].kind == .removed, anchorLine == cursor { return [cursor] }
+    if lines[cursor].kind == .added || lines[cursor].kind == .removed, anchorLine == cursor { return [documentRow(cursor)] }
     // The hunk: its header row stands for it.
     let hunk = lines[cursor].hunk
-    return lines.firstIndex(where: { $0.kind == .hunkHeader && $0.hunk == hunk }).map { [$0] }
+    return lines.firstIndex(where: { $0.kind == .hunkHeader && $0.hunk == hunk }).map { [documentRow($0)] }
   }
 
   override func becomeFirstResponder() -> Bool {
@@ -477,7 +585,7 @@ final class GitDiffLinesView: GitDiffCanvas {
   override var acceptsFirstResponder: Bool { true }
 
   override var itemCount: Int { lines.count }
-  override func columnTexts(_ item: Int) -> [String?] { lines[item].kind == .hunkHeader ? [] : [shown[item]] }
+  override func columnTexts(_ item: Int) -> [String?] { lines[item].kind == .hunkHeader ? [] : [shown[item].text] }
 
   private func numberWidth(_ metrics: GitTextMetrics) -> CGFloat { CGFloat(gutterDigits) * metrics.charWidth + 8 }
   private func gutter(_ metrics: GitTextMetrics) -> CGFloat { numberWidth(metrics) * 2 + metrics.charWidth * 2 }
@@ -505,6 +613,8 @@ final class GitDiffLinesView: GitDiffCanvas {
     let removed = theme?.nsColor("git.diff.removed.line") ?? NSColor.systemRed.withAlphaComponent(0.12)
     let hunk = theme?.nsColor("git.diff.hunk") ?? NSColor.systemBlue.withAlphaComponent(0.08)
     let gap = theme?.nsColor("git.diff.gap") ?? .secondaryLabelColor
+    let marks = markColors()
+    let quietText = quietTextColor()
     let numberAttrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: numberColor]
     let chosen: ClosedRange<Int>? = {
       guard let cursor = cursorLine, let anchor = anchorLine else { return nil }
@@ -517,9 +627,11 @@ final class GitDiffLinesView: GitDiffCanvas {
       let rect = NSRect(x: 0, y: CGFloat(layout.rowStart[index]) * height, width: bounds.width,
                         height: CGFloat(layout.rowStart[index + 1] - layout.rowStart[index]) * height)
       let y = rect.minY
+      // A line the rules say doesn't matter: its tint fainter, its text quiet and without syntax colors (spec 8.3).
+      let quiet = line.flags & GitDiffPresentation.unimportant != 0 && (line.kind == .added || line.kind == .removed)
       switch line.kind {
-      case .added: added.setFill(); rect.fill()
-      case .removed: removed.setFill(); rect.fill()
+      case .added: (quiet ? added.withAlphaComponent(added.alphaComponent * Self.quietTint) : added).setFill(); rect.fill()
+      case .removed: (quiet ? removed.withAlphaComponent(removed.alphaComponent * Self.quietTint) : removed).setFill(); rect.fill()
       case .hunkHeader: hunk.setFill(); rect.fill()
       default: break
       }
@@ -535,8 +647,12 @@ final class GitDiffLinesView: GitDiffCanvas {
         // The hunk's buttons at the right end of its header line (spec 7.3); the header's text stops before them.
         var right = bounds.width - 10
         for (actionIndex, title) in hunkActions.enumerated().reversed() {
-          let label = chosen != nil && cursorLine.map({ lines[$0].hunk == line.hunk }) == true
-            ? title.replacingOccurrences(of: "Hunk", with: "Lines") : title
+          let lines = chosen != nil && cursorLine.map({ self.lines[$0].hunk == line.hunk }) == true
+          var label = lines ? title.replacingOccurrences(of: "Hunk", with: "Lines") : title
+          // A hunk with hidden lines stages them too, and says so (spec 8.3).
+          if !lines, title.contains("Hunk"), let hidden = hiddenByHunk[line.hunk], hidden > 0 {
+            label += hidden == 1 ? " (1 hidden line)" : " (\(hidden) hidden lines)"
+          }
           let size = (label as NSString).size(withAttributes: [.font: actionFont])
           let box = NSRect(x: right - size.width - 12, y: y + 1, width: size.width + 12, height: height - 2)
           NSColor.controlAccentColor.withAlphaComponent(0.12).setFill()
@@ -569,9 +685,11 @@ final class GitDiffLinesView: GitDiffCanvas {
       }
       (marker as NSString).draw(at: NSPoint(x: numberWidth * 2 + 2, y: baseline), withAttributes: [.font: font, .foregroundColor: numberColor])
       // Invisible and direction-changing characters are shown, never hidden (spec 8.3).
-      drawText(shown[index], breaks: layout.breaks[index]?.first ?? [], x: gutter - scrollX, y: baseline,
+      drawText(shown[index].text, marks: shown[index].marks, markColor: line.kind == .added ? marks.added : line.kind == .removed ? marks.removed : nil,
+               quietMarkColor: marks.quiet, syntax: shown[index].syntax, palette: quiet ? nil : palette, breaks: layout.breaks[index]?.first ?? [],
+               x: gutter - scrollX, y: baseline,
                clip: NSRect(x: gutter, y: y, width: max(0, bounds.width - gutter), height: rect.height),
-               attributes: [.font: font, .foregroundColor: line.kind == .noNewline ? gap : textColor])
+               attributes: [.font: font, .foregroundColor: line.kind == .noNewline ? gap : quiet ? quietText : textColor])
     }
     drawBar()
   }
@@ -609,7 +727,7 @@ final class GitDiffLinesView: GitDiffCanvas {
       if let rows = rows(), let cursor = cursorLine, lines[cursor].hunk == lines[hit.row].hunk, anchorLine != nil {
         onLinesAction?(rows, hit.action)
       } else {
-        onHunkAction?(hit.row, hit.action)
+        onHunkAction?(documentRow(hit.row), hit.action)
       }
       return
     }
@@ -701,8 +819,11 @@ final class GitDiffLinesView: GitDiffCanvas {
 
 /// The diff lines in SwiftUI, as tall as they are at the width they get.
 struct GitDiffLines: NSViewRepresentable {
-  let lines: [GitDiffLine]
+  let diff: GitDiff
   let theme: ThemeStore
+  var palette: GitSyntaxPalette?
+  /// View › Ignore Unimportant Differences.
+  var hiding = false
   var wraps = false
   var query = GitDiffQuery()
   var controller: GitController?
@@ -718,18 +839,15 @@ struct GitDiffLines: NSViewRepresentable {
 
   func updateNSView(_ view: GitDiffLinesView, context: Context) {
     view.theme = theme
-    if view.lines != lines { view.lines = lines }
+    view.palette = palette
+    view.show(diff, query: query, hiding: hiding)
     if view.wraps != wraps { view.wraps = wraps }
+    let lines = view.lines
     view.query = query
     view.controller = controller
-    view.onCursor = { index in if lines.indices.contains(index) { onCursor?(lines[index]) } }
+    view.onCursor = { [weak view] index in if let view, view.lines.indices.contains(index) { onCursor?(view.lines[index]) } }
     view.onOpenInEditor = onOpenInEditor
-    switch query.kind {
-    case .unstaged, .untracked: view.hunkActions = ["Discard Hunk…", "Stage Hunk"]
-    case .staged: view.hunkActions = ["Unstage Hunk"]
-    case .commit: view.hunkActions = ["Revert Hunk", "Apply Hunk"]
-    default: view.hunkActions = []
-    }
+    view.hunkActions = GitController.hunkActions(query)
     let q = query
     view.onHunkAction = { [weak controller] row, action in controller?.hunkAction(q, rows: [row], action: action) }
     view.onLinesAction = { [weak controller] rows, action in controller?.hunkAction(q, rows: rows, action: action) }
@@ -746,7 +864,7 @@ struct GitDiffLines: NSViewRepresentable {
 
   func sizeThatFits(_ proposal: ProposedViewSize, nsView: GitDiffLinesView, context: Context) -> CGSize? {
     // The height depends on the width once lines wrap, so it is measured with this diff's lines and wrapping.
-    if nsView.lines != lines { nsView.lines = lines }
+    nsView.show(diff, query: query, hiding: hiding)
     if nsView.wraps != wraps { nsView.wraps = wraps }
     let width = proposal.width ?? 400
     return CGSize(width: width, height: nsView.height(forWidth: width))
@@ -761,23 +879,37 @@ struct GitSideRow: Equatable {
   var right: GitDiffLine?
   var header: String?
 
-  /// Unified lines to rows: context on both sides, a run of removed lines beside the added lines after it.
+  /// Unified lines to rows: context on both sides, and a run of removed lines beside the added lines after it. A removed line
+  /// and the added line the engine paired it with share a row; between two pairs the lines left over fill rows by position.
   static func rows(_ lines: [GitDiffLine]) -> [GitSideRow] {
     var out: [GitSideRow] = []
-    var removed: [GitDiffLine] = [], added: [GitDiffLine] = []
-    func flush() {
-      for i in 0..<max(removed.count, added.count) {
-        out.append(GitSideRow(left: i < removed.count ? removed[i] : nil, right: i < added.count ? added[i] : nil))
+    var removed: [Int] = [], added: [Int] = []
+    func fill(_ left: ArraySlice<Int>, _ right: ArraySlice<Int>) {
+      for i in 0..<max(left.count, right.count) {
+        out.append(GitSideRow(left: i < left.count ? lines[left[left.startIndex + i]] : nil,
+                              right: i < right.count ? lines[right[right.startIndex + i]] : nil))
       }
+    }
+    func flush() {
+      var r = 0, a = 0
+      for (k, index) in removed.enumerated() {
+        let partner = lines[index].pair
+        guard partner >= 0, let at = added[a...].firstIndex(of: partner) else { continue }
+        fill(removed[r..<k], added[a..<at])
+        out.append(GitSideRow(left: lines[index], right: lines[partner]))
+        r = k + 1
+        a = at + 1
+      }
+      fill(removed[r...], added[a...])
       removed = []
       added = []
     }
-    for line in lines {
+    for (index, line) in lines.enumerated() {
       switch line.kind {
       case .removed:
         if !added.isEmpty { flush() }
-        removed.append(line)
-      case .added: added.append(line)
+        removed.append(index)
+      case .added: added.append(index)
       case .hunkHeader: flush(); out.append(GitSideRow(header: line.text))
       case .noNewline: break
       default: flush(); out.append(GitSideRow(left: line, right: line))
@@ -791,21 +923,38 @@ struct GitSideRow: Equatable {
 /// Old on the left, new on the right, aligned line for line with filler where one side has more (spec 8.1).
 /// A row that wraps is as tall as its taller side; without wrapping both sides scroll sideways together.
 final class GitSideBySideView: GitDiffCanvas {
+  /// The document's runs, which the rows' lines point into; set before `rows`.
+  var runs: [GitDiffRun] = []
   var rows: [GitSideRow] = [] {
     didSet {
-      shown = rows.map { [$0.left.map { GitDiffLinesView.visible($0.text) }, $0.right.map { GitDiffLinesView.visible($0.text) }] }
+      var builder = GitLineBuilder()
+      let runs = runs
+      func build(_ line: GitDiffLine) -> GitShownLine {
+        builder.build(line.text, marks: GitDiffLinesView.slice(runs, line.runStart, line.markCount),
+                      syntax: GitDiffLinesView.slice(runs, line.runStart + line.markCount, line.syntaxCount))
+      }
+      shown = rows.map { [$0.left.map(build), $0.right.map(build)] }
       digits = max(3, String(rows.compactMap { max($0.left?.oldLine ?? 0, $0.right?.newLine ?? 0) }.max() ?? 0).count)
       contentChanged()
     }
   }
-  /// The unified lines the rows were made from.
-  var lines: [GitDiffLine] = []
+  /// The document shown, so a SwiftUI update reloads only when it changed.
+  private var shownDocument: (query: GitDiffQuery, version: UInt64, count: Int, hiding: Bool)?
   var onOpenInEditor: ((GitDiffLine) -> Void)?
-  private var shown: [[String?]] = []
+  private var shown: [[GitShownLine?]] = []
   private var digits = 3
 
+  /// Shows a document, unless it is the one shown; with `hiding`, its unimportant changes are hidden (spec 8.3).
+  func show(_ diff: GitDiff, query: GitDiffQuery, hiding: Bool = false) {
+    if let shownDocument, shownDocument.query == query, shownDocument.version == diff.version, shownDocument.count == diff.lines.count,
+       shownDocument.hiding == hiding { return }
+    shownDocument = (query, diff.version, diff.lines.count, hiding)
+    runs = diff.runs
+    rows = GitSideRow.rows(GitDiffPresentation.make(diff, hiding: hiding).lines)
+  }
+
   override var itemCount: Int { rows.count }
-  override func columnTexts(_ item: Int) -> [String?] { rows[item].header != nil ? [] : shown[item] }
+  override func columnTexts(_ item: Int) -> [String?] { rows[item].header != nil ? [] : shown[item].map { $0?.text } }
 
   private func numberWidth(_ metrics: GitTextMetrics) -> CGFloat { CGFloat(digits) * metrics.charWidth + 10 }
 
@@ -833,6 +982,8 @@ final class GitSideBySideView: GitDiffCanvas {
     let hunk = theme?.nsColor("git.diff.hunk") ?? NSColor.systemBlue.withAlphaComponent(0.08)
     let gap = theme?.nsColor("git.diff.gap") ?? .secondaryLabelColor
     let filler = NSColor.secondaryLabelColor.withAlphaComponent(0.06)
+    let marks = markColors()
+    let quietText = quietTextColor()
     for index in items(in: dirtyRect) {
       let row = rows[index]
       let y = CGFloat(layout.rowStart[index]) * height
@@ -852,8 +1003,10 @@ final class GitSideBySideView: GitDiffCanvas {
           cell.fill()
           continue
         }
-        if line.kind == .removed { removedTint.setFill(); cell.fill() }
-        if line.kind == .added { addedTint.setFill(); cell.fill() }
+        let quiet = line.flags & GitDiffPresentation.unimportant != 0 && (line.kind == .added || line.kind == .removed)
+        let factor = quiet ? Self.quietTint : 1
+        if line.kind == .removed { removedTint.withAlphaComponent(removedTint.alphaComponent * factor).setFill(); cell.fill() }
+        if line.kind == .added { addedTint.withAlphaComponent(addedTint.alphaComponent * factor).setFill(); cell.fill() }
         let number = side == 0 ? line.oldLine : line.newLine
         if number > 0 {
           let s = String(number) as NSString
@@ -862,9 +1015,10 @@ final class GitSideBySideView: GitDiffCanvas {
         }
         let column = columns[side]
         let breaks = layout.breaks[index].flatMap { side < $0.count ? $0[side] : nil } ?? []
-        drawText(text, breaks: breaks, x: column.x - scrollX, y: y + 1.5,
+        drawText(text.text, marks: text.marks, markColor: line.kind == .added ? marks.added : line.kind == .removed ? marks.removed : nil,
+                 quietMarkColor: marks.quiet, syntax: text.syntax, palette: quiet ? nil : palette, breaks: breaks, x: column.x - scrollX, y: y + 1.5,
                  clip: NSRect(x: column.x, y: y, width: column.width, height: rowHeight),
-                 attributes: [.font: font, .foregroundColor: textColor])
+                 attributes: [.font: font, .foregroundColor: quiet ? quietText : textColor])
       }
       NSColor.separatorColor.setFill()
       NSRect(x: half - 0.5, y: y, width: 1, height: rowHeight).fill()
@@ -888,8 +1042,11 @@ final class GitSideBySideView: GitDiffCanvas {
 }
 
 struct GitSideBySideLines: NSViewRepresentable {
-  let lines: [GitDiffLine]
+  let diff: GitDiff
+  var query = GitDiffQuery()
   let theme: ThemeStore
+  var palette: GitSyntaxPalette?
+  var hiding = false
   var wraps = false
   var onOpenInEditor: ((GitDiffLine) -> Void)?
 
@@ -900,15 +1057,13 @@ struct GitSideBySideLines: NSViewRepresentable {
   }
 
   private func load(_ view: GitSideBySideView) {
-    if view.lines != lines {
-      view.lines = lines
-      view.rows = GitSideRow.rows(lines)
-    }
+    view.show(diff, query: query, hiding: hiding)
     if view.wraps != wraps { view.wraps = wraps }
   }
 
   func updateNSView(_ view: GitSideBySideView, context: Context) {
     view.theme = theme
+    view.palette = palette
     load(view)
     view.onOpenInEditor = onOpenInEditor
     view.needsDisplay = true

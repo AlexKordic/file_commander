@@ -129,7 +129,8 @@ struct GitChangeSection: View {
       }
     } header: {
       GitFileRow(status: change.status, path: change.path, origPath: change.origPath, added: change.added, removed: change.removed,
-                 binary: change.binary, marks: GitChangeSection.marks(change) + (app.git.lfsFiles.contains(change.path) ? ["LFS"] : []),
+                 binary: change.binary, marks: GitChangeSection.marks(change) + (app.git.lfsFiles.contains(change.path) ? ["LFS"] : [])
+                   + (app.git.unimportantOnly(app.git.changeQuery(change)) ? ["unimportant changes only"] : []),
                  unfolded: unfolded, key: key) {
         GitChangeButtons(change: change)
       }
@@ -279,9 +280,11 @@ struct GitInlineDiff: View {
   let workingTree: Bool
   var focusKey: String?
   @Environment(AppController.self) private var app
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     let git = app.git
+    let palette = git.syntaxPalette(dark: colorScheme == .dark)
     Group {
       if git.submodules.contains(where: { $0.path == path }) {
         // A submodule's change is the commits between the recorded and the present one (spec 16.1).
@@ -309,10 +312,10 @@ struct GitInlineDiff: View {
             if !diff.note.isEmpty { note(diff.note, systemImage: "info.circle") }
             if git.sideBySide(diff) {
               // Side by side: reading, not staging lines (spec 8.1).
-              GitSideBySideLines(lines: diff.lines, theme: app.theme, wraps: git.wraps(sideBySide: true),
+              GitSideBySideLines(diff: diff, query: query, theme: app.theme, palette: palette, hiding: app.preferences.git.ignoreUnimportant, wraps: git.wraps(sideBySide: true),
                                  onOpenInEditor: { line in git.openInEditor(path: path, line: line.newLine > 0 ? line.newLine : line.oldLine) })
             } else {
-            GitDiffLines(lines: diff.lines, theme: app.theme, wraps: git.wraps(sideBySide: false), query: query, controller: git, focusKey: focusKey,
+            GitDiffLines(diff: diff, theme: app.theme, palette: palette, hiding: app.preferences.git.ignoreUnimportant, wraps: git.wraps(sideBySide: false), query: query, controller: git, focusKey: focusKey,
                          onCursor: { line in git.cursor = (path, line) },
                          onOpenInEditor: { line in git.openInEditor(path: path, line: line.newLine > 0 ? line.newLine : line.oldLine) })
             }
@@ -424,6 +427,7 @@ struct GitCommitFileSection: View {
         if file.modeChanged { marks.append("mode changed") }
         if file.score > 0 && file.score < 100 && (file.status == "R" || file.status == "C") { marks.append("\(file.score)% similar") }
         if app.git.lfsFiles.contains(file.path) { marks.append("LFS") }
+        if app.git.unimportantOnly(app.git.commitQuery(commit, file)) { marks.append("unimportant changes only") }
       }()
       let query = app.git.commitQuery(commit, file)
       let git = app.git

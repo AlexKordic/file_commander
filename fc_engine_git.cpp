@@ -531,7 +531,19 @@ GitDiffInfo git_diff(uint64_t tab, const std::string& key) {
   out.removed   = doc->removed;
   out.hunks     = int(doc->file.hunks.size());
   out.version   = repo->diff_version(key);
-  int hunk_index = 0;
+  // The detail counts hunk lines; the rows put a header before each hunk, so a hunk line's row is its index plus the
+  // headers before it.
+  const auto&           detail = doc->detail.lines;
+  std::vector<int>      row_of;
+  row_of.reserve(detail.size());
+  int row = 0;
+  for (const auto& hunk : doc->file.hunks) {
+    ++row;
+    for (size_t i = 0; i < hunk.lines.size(); ++i) row_of.push_back(row++);
+  }
+  out.lines.reserve(size_t(row));
+  int    hunk_index = 0;
+  size_t index      = 0;
   for (const auto& hunk : doc->file.hunks) {
     GitDiffLine header;
     header.kind = 4;
@@ -540,15 +552,76 @@ GitDiffInfo git_diff(uint64_t tab, const std::string& key) {
     out.lines.push_back(std::move(header));
     for (const auto& line : hunk.lines) {
       GitDiffLine l;
-      l.kind     = int(line.kind) + (line.kind == fcgit::DiffLine::Kind::Context ? 0 : 0);
+      l.kind     = int(line.kind);
       l.old_line = line.old_line;
       l.new_line = line.new_line;
       l.hunk     = hunk_index;
       l.text     = line.text;
+      if (index < detail.size()) {
+        const auto& d  = detail[index];
+        l.pair         = d.pair >= 0 && size_t(d.pair) < row_of.size() ? row_of[size_t(d.pair)] : -1;
+        l.run_start    = d.run_start;
+        l.mark_count   = d.marks;
+        l.syntax_count = d.syntax;
+        l.flags        = d.flags;
+      }
       out.lines.push_back(std::move(l));
+      ++index;
     }
     ++hunk_index;
   }
+  out.runs.reserve(doc->detail.runs.size());
+  for (const auto& r : doc->detail.runs) out.runs.push_back({r.start, r.length, r.kind, r.flags});
+  out.language         = doc->detail.language;
+  out.unimportant_only = doc->detail.unimportant_only;
+  return out;
+}
+
+namespace {
+GitPatternStates pattern_states_of(const fcgit::CompiledRules* rules) {
+  GitPatternStates out;
+  if (!rules) return out;
+  for (const auto& p : fcgit::pattern_states(*rules)) out.push_back({int(p.set), int(p.index), p.line, p.ok, p.off, p.message, p.position});
+  return out;
+}
+}  // namespace
+
+GitPatternStates git_set_diff_detail(const GitDiffDetailOptions& options) {
+  fcgit::DetailSettings settings;
+  settings.marks  = options.marks;
+  settings.syntax = options.syntax;
+  std::vector<fcgit::DiffRuleSet> sets;
+  for (const auto& r : options.rules) {
+    fcgit::DiffRuleSet set;
+    set.name          = r.name;
+    set.masks         = r.masks;
+    set.leading       = r.leading;
+    set.trailing      = r.trailing;
+    set.amount        = r.amount;
+    set.all_space     = r.all_space;
+    set.blank_lines   = r.blank_lines;
+    set.line_ends     = r.line_ends;
+    set.comments      = r.comments;
+    set.letter_case   = r.letter_case;
+    set.text_patterns = r.text_patterns;
+    set.line_patterns = r.line_patterns;
+    sets.push_back(std::move(set));
+  }
+  if (!sets.empty()) settings.rules = fcgit::compile_rules(sets);
+  auto states = pattern_states_of(settings.rules.get());
+  fcgit::set_detail_settings(std::move(settings));
+  return states;
+}
+
+GitPatternStates git_diff_rule_state() { return pattern_states_of(fcgit::detail_settings()->rules.get()); }
+
+GitPatternCheck git_check_diff_pattern(const std::string& pattern, const std::string& sample) {
+  const auto      check = fcgit::check_pattern(pattern, sample);
+  GitPatternCheck out;
+  out.ok       = check.ok;
+  out.message  = check.message;
+  out.position = check.position;
+  for (const auto& [a, b] : check.ranges) out.matches.push_back({a, b - a, 0, 0});
   return out;
 }
 
@@ -1051,7 +1124,7 @@ uint64_t git_apply_lines(uint64_t tab, const std::string& diff_key, const GitLin
   auto* repo = repo_of(tab);
   if (!repo) return 0;
   const auto* doc = repo->diff(diff_key);
-  if (!doc || !doc->loaded || doc->too_large || doc->binary) return 0;
+  if (!doc || !doc->loaded || doc->too_large || doc->binary || doc->whitespace_ignored) return 0;
   // Rows of the app's list: a hunk header row stands for its whole hunk.
   std::set<int> chosen;
   int64_t       row = 0;

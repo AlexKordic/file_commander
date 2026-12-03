@@ -1,0 +1,38 @@
+{
+  "name": "C#",
+  "extensions": ["cs", "csx"],
+  "line_comments": ["//"],
+  "block_comments": [
+    {"open": "/*", "close": "*/", "multiline": true}
+  ],
+  "strings": [
+    {"open": "\"\"\"", "close": "\"\"\"", "multiline": true},
+    {
+      "open": "$@\"",
+      "close": "\"",
+      "multiline": true,
+      "interpolation": ["{"]
+    },
+    {
+      "open": "@$\"",
+      "close": "\"",
+      "multiline": true,
+      "interpolation": ["{"]
+    },
+    {
+      "open": "$\"",
+      "close": "\"",
+      "escape": "\\",
+      "interpolation": ["{"]
+    },
+    {"open": "@\"", "close": "\"", "multiline": true},
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'", "escape": "\\", "char": true}
+  ],
+  "numbers": {"separator": "_"},
+  "preprocessor": {"prefix": "#", "line_start": true},
+  "heuristics": {"calls": true, "capitalized_types": true},
+  "keywords": ["abstract", "add", "and", "as", "ascending", "async", "await", "base", "break", "by", "case", "catch", "checked", "class", "const", "continue", "default", "delegate", "descending", "do", "else", "enum", "equals", "event", "explicit", "extern", "finally", "fixed", "for", "foreach", "from", "get", "global", "goto", "group", "if", "implicit", "in", "init", "interface", "internal", "into", "is", "join", "let", "lock", "nameof", "namespace", "new", "not", "on", "operator", "or", "orderby", "out", "override", "params", "partial", "private", "protected", "public", "readonly", "record", "ref", "remove", "required", "return", "sealed", "select", "set", "sizeof", "stackalloc", "static", "struct", "switch", "this", "throw", "try", "typeof", "unchecked", "unsafe", "using", "value", "var", "virtual", "volatile", "when", "where", "while", "with", "yield"],
+  "types": ["bool", "byte", "char", "decimal", "double", "dynamic", "float", "int", "long", "nint", "nuint", "object", "sbyte", "short", "string", "uint", "ulong", "ushort", "void"],
+  "constants": ["true", "false", "null"]
+}

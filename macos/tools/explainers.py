@@ -724,7 +724,7 @@ E['git_history'] = dict(
     covers={'anchors': ['git.history', 'git.refs', 'git.commit.header', 'git.status.log'],
             'commands': ['git_diff_style', 'git_pin', 'git_unfold_merges', 'git_back', 'git_forward', 'git_go_head', 'git_go_working_tree', 'git_go_parent', 'git_go_child', 'git_go_second_parent',
                          'git_go_reference', 'git_go_commit', 'git_focus_references', 'git_focus_history', 'git_focus_detail',
-                         'git_filter_references', 'git_unfold_all', 'git_fold_all', 'git_toggle_whitespace', 'git_toggle_wrap', 'git_more_context',
+                         'git_filter_references', 'git_unfold_all', 'git_fold_all', 'git_toggle_whitespace', 'git_toggle_unimportant', 'git_toggle_wrap', 'git_more_context',
                          'git_less_context', 'git_whole_file', 'git_current_branch_only', 'git_first_parents_only', 'git_show_all_refs',
                          'git_command_log', 'git_copy_hash']},
     steps=[tabs('{home}/projects/field-guide', '{home}/projects'), {'chapter': 'Git'},
@@ -744,6 +744,10 @@ E['git_history'] = dict(
            keys('@git_command_log'), wait({'anchor': 'git.log'}, timeout=5), {'pause': 1500}, keys('@git_command_log'),
            {'pause': 500}, cap('Reading diffs', 'Unified or side by side, and Pin keeps a file\'s diff as a page of its own, in a tab over this area'),
            {'pause': 1500},
+           cap('What changed inside a line', 'The changed characters are marked, and the text has the colors of the Editor\'s theme'),
+           {'pause': 1500},
+           cap('Unimportant differences', 'Settings › Git › Diff Rules say what doesn\'t matter; Ignore Unimportant Differences hides it'),
+           keys('@git_toggle_unimportant'), {'pause': 1200}, keys('@git_toggle_unimportant'), {'pause': 600},
            cap('Folded merges', 'A merge shows as one row; → unfolds the branch it brought in, and View › Unfold All Merges keeps them open'),
            {'pause': 1800}, {'uncaption': True}])
 

@@ -339,6 +339,11 @@ final class GitController {
 
   /// Stages, unstages or discards lines of a diff (rows of GitDiff.lines; a hunk header row means its hunk).
   func applyLines(_ query: GitDiffQuery, rows: [Int], mode: Int) {
+    if Self.ignoresWhitespace(query) {
+      app?.flash("Ignore Whitespace is on, so this diff isn't what Git would apply; switch it off in View to stage or discard lines")
+      NSSound.beep()
+      return
+    }
     let key = engine.gitRequestDiff(activeTab, query)
     let id = engine.gitApplyLines(activeTab, key: key, lines: rows, mode: mode)
     if id == 0 { NSSound.beep() }
@@ -621,6 +626,40 @@ final class GitController {
     let helper = tools?.appendingPathComponent("fc-git-editor").path ?? ""
     engine.gitConfigure(binary: app.preferences.git.binary, environment: app.preferences.git.env, askpass: askpass, editor: helper)
     engine.gitSetUndoLimits(days: app.preferences.git.undoDays, entries: app.preferences.git.undoEntries)
+    configureDiffs()
+  }
+
+  /// Hands the diff settings to the engine: the size limits, and whether documents carry syntax colors (spec 8.1, 8.7).
+  func configureDiffs() {
+    guard let prefs = app?.preferences.git else { return }
+    engine.gitSetDiffLimits(lines: prefs.largeDiffLines, bytes: prefs.largeFileMB * 1024 * 1024)
+    // Every set goes, those with no rule on too: a file one matches has nothing ignored, rather than falling through.
+    patternStates = engine.gitSetDiffDetail(marks: true, syntax: prefs.syntaxColors, rules: prefs.diffRules.contains(where: \.any) ? prefs.diffRules : [])
+  }
+
+  /// The diff rules' patterns: whether each compiled, and whether matching gave up on it (spec 8.3), by the index of the set
+  /// in Settings.
+  var patternStates: [GitPatternState] = []
+
+  /// The pattern states now, with those switched off since the rules were set.
+  func refreshPatternStates() {
+    let states = engine.gitDiffRuleState()
+    if states != patternStates { patternStates = states }
+  }
+
+  /// The syntax colors for a light or dark window, read again when Fresh's settings or user themes change.
+  @ObservationIgnored private var palettes: [Bool: (palette: GitSyntaxPalette?, stamp: [Date?], checked: Date)] = [:]
+  func syntaxPalette(dark: Bool) -> GitSyntaxPalette? {
+    guard app?.preferences.git.syntaxColors ?? true else { return nil }
+    if let cached = palettes[dark], Date().timeIntervalSince(cached.checked) < 2 { return cached.palette }
+    let stamp = GitSyntaxPalette.stamp(source: palettes[dark]?.palette?.source)
+    if let cached = palettes[dark], cached.stamp == stamp {
+      palettes[dark] = (cached.palette, stamp, Date())
+      return cached.palette
+    }
+    let palette = GitSyntaxPalette.load(dark: dark)
+    palettes[dark] = (palette, GitSyntaxPalette.stamp(source: palette?.source), Date())
+    return palette
   }
 
   private func observe() {
@@ -712,7 +751,16 @@ final class GitController {
     let diff = engine.gitDiff(activeTab, key: key)
     if diffCache.count > 300 { diffCache.removeAll() }
     diffCache[cacheKey] = diff
+    if loadedRules.count > 2000 { loadedRules.removeAll() }
+    loadedRules[query] = diff.unimportantOnly
     return diff
+  }
+
+  /// Whether a file's diff, once read, has only changes the diff rules say don't matter (spec 8.3); no diff is read to learn it.
+  @ObservationIgnored private var loadedRules: [GitDiffQuery: Bool] = [:]
+  func unimportantOnly(_ query: GitDiffQuery) -> Bool {
+    _ = tick
+    return loadedRules[query] ?? false
   }
 
   /// The diff of a file of the Changes page.
@@ -1214,8 +1262,31 @@ final class GitController {
   /// Asks the diff under this row key to take the keyboard.
   @ObservationIgnored var diffFocusRequest: String?
 
+  /// Whether a diff ignores whitespace: then it isn't what Git would apply, so nothing is staged, discarded or applied
+  /// from it (spec 7.3). An untracked file's text is read whole, so the switch doesn't change it.
+  static func ignoresWhitespace(_ query: GitDiffQuery) -> Bool { query.ignoreWhitespace && query.kind != .untracked }
+
+  /// The buttons on a hunk's header row: one per action, or under Ignore Whitespace one that says so and switches it off.
+  static func hunkActions(_ query: GitDiffQuery) -> [String] {
+    let actions: [String]
+    switch query.kind {
+    case .unstaged, .untracked: actions = ["Discard Hunk…", "Stage Hunk"]
+    case .staged: actions = ["Unstage Hunk"]
+    case .commit: actions = ["Revert Hunk", "Apply Hunk"]
+    default: return []
+    }
+    guard ignoresWhitespace(query) else { return actions }
+    switch query.kind {
+    case .staged: return ["Stop Ignoring Whitespace to Unstage"]
+    case .commit: return ["Stop Ignoring Whitespace to Revert or Apply"]
+    default: return ["Stop Ignoring Whitespace to Stage or Discard"]
+    }
+  }
+
   /// A hunk button, or the same command for chosen lines (spec 7.3).
   func hunkAction(_ query: GitDiffQuery, rows: [Int], action: Int) {
+    // Under Ignore Whitespace the one button switches it off (spec 7.3).
+    if Self.ignoresWhitespace(query) { ignoreWhitespace = false; return }
     switch query.kind {
     case .unstaged, .untracked:
       if action == 0 {
@@ -1241,8 +1312,19 @@ final class GitController {
   }
 
   /// Revert This File's Change, Cherry-pick This File's Change: every hunk of the file's diff in the commit.
-  func applyFileChange(_ query: GitDiffQuery, revert: Bool) {
-    guard let diff = diff(query) else { app?.flash("Reading the change; try again"); return }
+  func applyFileChange(_ query: GitDiffQuery, revert: Bool, tries: Int = 0) {
+    // The whole change, whitespace included, whatever the page shows.
+    var query = query
+    query.ignoreWhitespace = false
+    guard let diff = diff(query) else {
+      // Shown ignoring whitespace, the exact diff is read now; it takes a moment.
+      if tries < 30 {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.applyFileChange(query, revert: revert, tries: tries + 1) }
+      } else {
+        app?.flash("Reading the change; try again")
+      }
+      return
+    }
     if diff.binary { app?.flash("A binary file's change can't be applied in parts; check out the file from the commit instead"); return }
     let rows = diff.lines.indices.filter { diff.lines[$0].kind == .hunkHeader }
     guard !rows.isEmpty else { return }
@@ -1543,6 +1625,9 @@ final class GitController {
       return true
     case "git_toggle_whitespace":
       ignoreWhitespace.toggle()
+      return true
+    case "git_toggle_unimportant":
+      app?.preferences.git.ignoreUnimportant.toggle()
       return true
     case "git_toggle_wrap":
       // On or off for the diffs as they are shown now; Settings › Git sets Automatic again.

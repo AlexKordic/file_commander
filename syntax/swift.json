@@ -1,0 +1,45 @@
+{
+  "name": "Swift",
+  "extensions": ["swift"],
+  "line_comments": ["//"],
+  "block_comments": [
+    {"open": "/*", "close": "*/", "multiline": true, "nested": true}
+  ],
+  "strings": [
+    {
+      "prefix": "",
+      "delimiter": {"chars": "#", "min": 1, "max": 8},
+      "open": "\"\"\"",
+      "close": "\"\"\"",
+      "suffix": "",
+      "multiline": true
+    },
+    {
+      "prefix": "",
+      "delimiter": {"chars": "#", "min": 1, "max": 8},
+      "open": "\"",
+      "close": "\"",
+      "suffix": ""
+    },
+    {
+      "open": "\"\"\"",
+      "close": "\"\"\"",
+      "escape": "\\",
+      "multiline": true,
+      "interpolation": ["\\("]
+    },
+    {
+      "open": "\"",
+      "close": "\"",
+      "escape": "\\",
+      "interpolation": ["\\("]
+    }
+  ],
+  "numbers": {"separator": "_"},
+  "preprocessor": {"prefix": "#", "line_start": false},
+  "attributes": ["@"],
+  "heuristics": {"calls": true, "capitalized_types": true},
+  "keywords": ["actor", "any", "as", "associatedtype", "async", "await", "borrowing", "break", "case", "catch", "class", "consuming", "continue", "convenience", "default", "defer", "deinit", "didSet", "do", "dynamic", "else", "enum", "extension", "fallthrough", "fileprivate", "final", "for", "func", "get", "guard", "if", "import", "in", "indirect", "infix", "init", "inout", "internal", "is", "isolated", "lazy", "let", "macro", "mutating", "nonisolated", "nonmutating", "open", "operator", "optional", "override", "postfix", "precedencegroup", "prefix", "private", "protocol", "public", "repeat", "required", "rethrows", "return", "self", "Self", "set", "some", "static", "struct", "subscript", "super", "switch", "throw", "throws", "try", "typealias", "unowned", "var", "weak", "where", "while", "willSet"],
+  "types": ["Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "Float", "Double", "Bool", "String", "Character", "Void", "Any", "AnyObject", "Never", "Array", "Dictionary", "Set", "Optional", "Result"],
+  "constants": ["true", "false", "nil"]
+}

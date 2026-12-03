@@ -1,0 +1,32 @@
+{
+  "name": "CMake",
+  "extensions": ["cmake"],
+  "filenames": ["CMakeLists.txt"],
+  "ignore_case": true,
+  "block_comments": [
+    {
+      "prefix": "#[",
+      "delimiter": {"chars": "=", "min": 0, "max": 16},
+      "open": "[",
+      "close": "]",
+      "suffix": "]",
+      "multiline": true
+    }
+  ],
+  "line_comments": ["#"],
+  "strings": [
+    {
+      "prefix": "[",
+      "delimiter": {"chars": "=", "min": 0, "max": 16},
+      "open": "[",
+      "close": "]",
+      "suffix": "]",
+      "multiline": true
+    },
+    {"open": "\"", "close": "\"", "escape": "\\", "multiline": true}
+  ],
+  "variable": "$",
+  "heuristics": {"calls": true, "caps_constants": true},
+  "keywords": ["if", "elseif", "else", "endif", "foreach", "endforeach", "while", "endwhile", "function", "endfunction", "macro", "endmacro", "return", "break", "continue", "block", "endblock"],
+  "constants": ["on", "off", "true", "false", "yes", "no"]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "INI",
+  "extensions": ["ini", "cfg", "conf", "properties"],
+  "filenames": [".editorconfig", ".gitconfig", ".gitmodules", ".npmrc"],
+  "line_comments": [
+    {"text": "#", "line_start": true},
+    {"text": ";", "line_start": true}
+  ],
+  "strings": [
+    {"open": "\"", "close": "\"", "escape": "\\"}
+  ],
+  "identifier_chars": "-.",
+  "key_before": "=:",
+  "line_rules": [
+    {"prefix": "[", "category": "type"}
+  ],
+  "constants": ["true", "false", "yes", "no", "on", "off"]
+}

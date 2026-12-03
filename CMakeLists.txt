@@ -59,6 +59,7 @@ include(ExternalProject)
 # All of filesystem's direct and transitive dependencies must be listed here so their CMake targets exist.
 set(BOOST_INCLUDE_LIBRARIES
   json thread system smart_ptr                                                     # project deps (ftxui uses smart_ptr, thread)
+  regex                                                                            # the Git view's diff rules (header-only)
   assert config container_hash core detail io iterator predef scope type_traits # filesystem deps
 )
 set(BOOST_ENABLE_CMAKE ON)
@@ -240,8 +241,21 @@ if(APPLE)
   target_link_libraries(fc_model PUBLIC "-framework CoreServices")
 endif()
 # The Git view's engine (doc/dev/git_spec.md, section 20): runs the git program, parses its output and keeps each open repository's model.
-add_library(fc_git STATIC git_process.cpp git_parse.cpp git_core.cpp git_repo.cpp git_service.cpp git_history.cpp git_documents.cpp git_actions.cpp git_undo.cpp git_search.cpp git_blame.cpp)
+# The language definitions of the syntax colors (syntax/*.json), built into the engine as one generated header.
+file(GLOB _fc_syntax_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/syntax/*.json")
+list(SORT _fc_syntax_files)
+set(_fc_syntax_definitions "")
+foreach(_fc_syntax_file IN LISTS _fc_syntax_files)
+  file(READ "${_fc_syntax_file}" _fc_syntax_text)
+  string(APPEND _fc_syntax_definitions "  R\"FC_SYNTAX(${_fc_syntax_text})FC_SYNTAX\",\n")
+endforeach()
+configure_file(cmake/syntax_definitions.hpp.in generated/syntax_definitions.hpp @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_fc_syntax_files})
+add_library(fc_git STATIC git_process.cpp git_parse.cpp git_core.cpp git_repo.cpp git_service.cpp git_history.cpp git_documents.cpp git_diff_detail.cpp git_diff_rules.cpp git_actions.cpp git_undo.cpp git_search.cpp git_blame.cpp syntax.cpp)
 target_link_libraries(fc_git PUBLIC fc_model)
+# Boost.Regex is header-only; only git_diff_rules.cpp includes it.
+target_link_libraries(fc_git PRIVATE Boost::regex)
+target_include_directories(fc_git PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 # The facade the macOS app imports through Swift's C++ interop (macos/).
 add_library(fc_engine STATIC fc_engine.cpp fc_engine_git.cpp)
 target_link_libraries(fc_engine PUBLIC fc_model fc_git)
@@ -272,12 +286,14 @@ if(BUILD_TESTING)
   add_executable(fc_git_tests test/git_contracts.cpp)
   target_link_libraries(fc_git_tests PRIVATE fc_engine)
   target_compile_definitions(fc_git_tests PRIVATE FC_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-  foreach(_case process program parse discover status refs log watch service graph history commit diff patch snapshots search merge3 rewrite undo apply blame tree remote)
+  foreach(_case process program parse discover status refs log watch service graph history commit diff detail rules syntax patch snapshots search merge3 rewrite undo apply blame tree remote)
     add_test(NAME fc.git.${_case} COMMAND fc_git_tests ${_case})
     set_tests_properties(fc.git.${_case} PROPERTIES LABELS "core;unit;git" TIMEOUT 60)
   endforeach()
   # The undo contract runs some 70 actions through the engine, each followed by the repository's refresh.
   set_tests_properties(fc.git.undo PROPERTIES TIMEOUT 180)
+  add_test(NAME fc.git.syntax_speed COMMAND fc_git_tests syntax_speed)
+  set_tests_properties(fc.git.syntax_speed PROPERTIES LABELS "extended;benchmark;git" TIMEOUT 120)
   add_test(NAME fc.model.large COMMAND fc_model_tests large)
   set_tests_properties(fc.model.large PROPERTIES LABELS "extended;benchmark;model" TIMEOUT 120)
   # The macOS app's explainers: steps, anchors, commands and coverage, checked without the app (it reads only the scripts and the Swift sources, so it runs on every platform).

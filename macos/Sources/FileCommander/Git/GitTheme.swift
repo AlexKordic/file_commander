@@ -25,6 +25,7 @@ extension Theme {
     c("git.diff.added.text", "Diff: added text in a line"); c("git.diff.removed.text", "Diff: removed text in a line")
     c("git.diff.hunk", "Diff: hunk headers"); c("git.diff.gap", "Diff: unchanged gaps"); c("git.diff.line_number", "Diff: line numbers")
     c("git.diff.text", "Diff: text")
+    c("git.diff.unimportant.text", "Diff: text of unimportant changes"); c("git.diff.unimportant.mark", "Diff: unimportant text in a line")
     c("git.signature.good", "Signature: good"); c("git.signature.unknown", "Signature: unknown key"); c("git.signature.bad", "Signature: bad")
     c("git.banner.info", "Banner: information"); c("git.banner.warning", "Banner: warning"); c("git.banner.danger", "Banner: danger")
     f("git.composer.text", "Commit message"); c("git.composer.ruler", "Commit message guides"); c("git.composer.over_limit", "Subject past the guide")
@@ -72,6 +73,8 @@ extension Theme {
     "git.diff.gap": ThemeColor("system:secondaryLabel"),
     "git.diff.line_number": ThemeColor("system:tertiaryLabel"),
     "git.diff.text": ThemeColor("system:label"),
+    "git.diff.unimportant.text": ThemeColor("system:secondaryLabel"),
+    "git.diff.unimportant.mark": ThemeColor("#DCDCDC", "#454545"),
     "git.signature.good": ThemeColor("system:green"),
     "git.signature.unknown": ThemeColor("system:orange"),
     "git.signature.bad": ThemeColor("system:red"),

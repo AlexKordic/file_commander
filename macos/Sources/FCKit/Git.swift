@@ -278,6 +278,35 @@ public struct GitDiffLine: Hashable, Sendable {
   public var kind = Kind.context
   public var oldLine = 0, newLine = 0, hunk = -1
   public var text = ""
+  /// The row of its partner: a removed line's added line and back (spec 8.1); -1 for none.
+  public var pair = -1
+  /// Its runs in `GitDiff.runs`: `markCount` change marks sorted by start, then `syntaxCount` syntax runs.
+  public var runStart = 0, markCount = 0, syntaxCount = 0
+  public var flags: UInt8 = 0
+
+  public init(kind: Kind = .context, oldLine: Int = 0, newLine: Int = 0, hunk: Int = -1, text: String = "", pair: Int = -1) {
+    self.kind = kind
+    self.oldLine = oldLine
+    self.newLine = newLine
+    self.hunk = hunk
+    self.text = text
+    self.pair = pair
+  }
+}
+
+/// A range of a diff line's text in UTF-8 bytes: a change mark (kind 0) or a syntax run.
+public struct GitDiffRun: Hashable, Sendable {
+  public var start: UInt32 = 0, length: UInt32 = 0
+  public var kind: UInt8 = 0, flags: UInt8 = 0
+  /// Mark flags: only whitespace changed; the rules say it doesn't matter.
+  public static let whitespace: UInt8 = 1, unimportant: UInt8 = 2
+
+  public init(start: UInt32 = 0, length: UInt32 = 0, kind: UInt8 = 0, flags: UInt8 = 0) {
+    self.start = start
+    self.length = length
+    self.kind = kind
+    self.flags = flags
+  }
 }
 
 public struct GitDiff: Equatable, Sendable {
@@ -287,7 +316,82 @@ public struct GitDiff: Equatable, Sendable {
   public var hunks = 0
   public var version: UInt64 = 0
   public var lines: [GitDiffLine] = []
+  public var runs: [GitDiffRun] = []
+  /// The language of the syntax runs; empty without colors.
+  public var language = ""
+  /// Every changed line is unimportant under the diff rules (spec 8.3).
+  public var unimportantOnly = false
   public init() {}
+
+  /// A line's syntax runs, after its marks.
+  public func syntax(_ line: GitDiffLine) -> ArraySlice<GitDiffRun> {
+    let start = line.runStart + line.markCount
+    guard line.syntaxCount > 0, start + line.syntaxCount <= runs.count else { return [] }
+    return runs[start..<start + line.syntaxCount]
+  }
+
+  /// A line's change marks.
+  public func marks(_ line: GitDiffLine) -> ArraySlice<GitDiffRun> {
+    guard line.markCount > 0, line.runStart + line.markCount <= runs.count else { return [] }
+    return runs[line.runStart..<line.runStart + line.markCount]
+  }
+}
+
+/// One rule set of Settings › Git › Diff Rules (spec 8.3): which differences don't matter for files its masks match. The first
+/// set that matches a file applies; one without masks matches every file.
+public struct GitDiffRuleSet: Codable, Hashable, Sendable, Identifiable {
+  public var id = UUID()
+  public var name = ""
+  public var masks: [String] = []
+  public var leading = false, trailing = false, amount = false, allSpace = false
+  public var blankLines = false, lineEnds = false, comments = false, letterCase = false
+  public var textPatterns: [String] = [], linePatterns: [String] = []
+  public init(name: String = "", masks: [String] = []) {
+    self.name = name
+    self.masks = masks
+  }
+
+  /// Every field is optional, so a file from an older version keeps its values.
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    func value<T: Decodable>(_ key: CodingKeys, _ fallback: T) -> T { (try? c.decodeIfPresent(T.self, forKey: key)) ?? fallback }
+    id = value(.id, UUID())
+    name = value(.name, "")
+    masks = value(.masks, [])
+    leading = value(.leading, false)
+    trailing = value(.trailing, false)
+    amount = value(.amount, false)
+    allSpace = value(.allSpace, false)
+    blankLines = value(.blankLines, false)
+    lineEnds = value(.lineEnds, false)
+    comments = value(.comments, false)
+    letterCase = value(.letterCase, false)
+    textPatterns = value(.textPatterns, [])
+    linePatterns = value(.linePatterns, [])
+  }
+
+  /// Whether any rule of the set is on.
+  public var any: Bool {
+    leading || trailing || amount || allSpace || blankLines || lineEnds || comments || letterCase || !textPatterns.isEmpty || !linePatterns.isEmpty
+  }
+}
+
+/// A pattern of a rule set: whether it compiled (why not, and where), and whether matching gave up on it since.
+public struct GitPatternState: Hashable, Sendable {
+  public var set = 0, index = 0
+  public var line = false
+  public var ok = true, off = false
+  public var message = ""
+  public var position = -1
+}
+
+/// A pattern tried on a sample line.
+public struct GitPatternCheck: Hashable, Sendable {
+  public var ok = true
+  public var message = ""
+  public var position = -1
+  /// What it matches, in UTF-8 bytes of the sample.
+  public var matches: [Range<Int>] = []
 }
 
 public struct GitChange: Hashable, Sendable, Identifiable {
@@ -468,15 +572,68 @@ public extension Engine {
     diff.hunks = Int(d.hunks)
     diff.version = d.version
     diff.lines = d.lines.map {
-      GitDiffLine(kind: GitDiffLine.Kind(rawValue: Int($0.kind)) ?? .context, oldLine: Int($0.old_line), newLine: Int($0.new_line),
-                  hunk: Int($0.hunk), text: String($0.text))
+      var line = GitDiffLine(kind: GitDiffLine.Kind(rawValue: Int($0.kind)) ?? .context, oldLine: Int($0.old_line), newLine: Int($0.new_line),
+                             hunk: Int($0.hunk), text: String($0.text), pair: Int($0.pair))
+      // Runs count bytes of the engine's text; invalid UTF-8 is repaired on the way into Swift (never shorter), which moves them.
+      if line.text.utf8.count == $0.text.size() {
+        line.runStart = Int($0.run_start)
+        line.markCount = Int($0.mark_count)
+        line.syntaxCount = Int($0.syntax_count)
+      }
+      line.flags = $0.flags
+      return line
     }
+    diff.runs = d.runs.map { GitDiffRun(start: $0.start, length: $0.length, kind: $0.kind, flags: $0.flags) }
+    diff.language = String(d.language)
+    diff.unimportantOnly = d.unimportant_only
     return diff
   }
 
   func gitDiffVersion(_ tab: UInt64, key: String) -> UInt64 { fce.git_diff_version(tab, std.string(key)) }
 
   func gitSetDiffLimits(lines: Int, bytes: Int) { fce.git_set_diff_limits(Int64(lines), Int64(bytes)) }
+
+  /// What diff documents carry beside git's lines: changes inside lines, syntax colors, the diff rules. Returns the state
+  /// of every pattern of the rules.
+  @discardableResult
+  func gitSetDiffDetail(marks: Bool, syntax: Bool, rules: [GitDiffRuleSet] = []) -> [GitPatternState] {
+    var options = fce.GitDiffDetailOptions()
+    options.marks = marks
+    options.syntax = syntax
+    for set in rules {
+      var r = fce.GitDiffRuleSet()
+      r.name = std.string(set.name)
+      for mask in set.masks { r.masks.push_back(std.string(mask)) }
+      r.leading = set.leading
+      r.trailing = set.trailing
+      r.amount = set.amount
+      r.all_space = set.allSpace
+      r.blank_lines = set.blankLines
+      r.line_ends = set.lineEnds
+      r.comments = set.comments
+      r.letter_case = set.letterCase
+      for p in set.textPatterns { r.text_patterns.push_back(std.string(p)) }
+      for p in set.linePatterns { r.line_patterns.push_back(std.string(p)) }
+      options.rules.push_back(r)
+    }
+    return Self.patternStates(fce.git_set_diff_detail(options))
+  }
+
+  /// The patterns' states now: those switched off since the rules were set too.
+  func gitDiffRuleState() -> [GitPatternState] { Self.patternStates(fce.git_diff_rule_state()) }
+
+  private static func patternStates(_ states: fce.GitPatternStates) -> [GitPatternState] {
+    states.map {
+      GitPatternState(set: Int($0.set), index: Int($0.index), line: $0.line, ok: $0.ok, off: $0.off, message: String($0.message), position: Int($0.position))
+    }
+  }
+
+  /// A pattern tried on a sample line: whether it compiles, and the UTF-8 byte ranges it matches.
+  func gitCheckDiffPattern(_ pattern: String, sample: String) -> GitPatternCheck {
+    let c = fce.git_check_diff_pattern(std.string(pattern), std.string(sample))
+    return GitPatternCheck(ok: c.ok, message: String(c.message), position: Int(c.position),
+                           matches: c.matches.map { Int($0.start)..<Int($0.start + $0.length) })
+  }
 
   func gitChanges(_ tab: UInt64) -> [GitChange] {
     fce.git_changes(tab).map { c in

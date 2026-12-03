@@ -1,0 +1,14 @@
+{
+  "name": "YAML",
+  "extensions": ["yml", "yaml"],
+  "line_comments": [
+    {"text": "#", "word_start": true}
+  ],
+  "strings": [
+    {"open": "\"", "close": "\"", "escape": "\\", "word_start": true},
+    {"open": "'", "close": "'", "word_start": true}
+  ],
+  "identifier_chars": "-",
+  "key_before": ":",
+  "constants": ["true", "false", "null", "yes", "no", "on", "off"]
+}

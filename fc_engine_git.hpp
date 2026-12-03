@@ -171,8 +171,18 @@ struct GitDiffQuery {
 struct GitDiffLine {
   int         kind = 0, old_line = 0, new_line = 0, hunk = -1;
   std::string text;
+  int         pair = -1;  // The row of its partner: a removed line's added line and back (spec 8.1); -1 for none.
+  uint32_t    run_start = 0;  // Its runs in GitDiffInfo::runs: mark_count change marks sorted by start, then syntax_count syntax runs.
+  uint16_t    mark_count = 0, syntax_count = 0;
+  uint8_t     flags = 0;
 };
 using GitDiffLines = std::vector<GitDiffLine>;
+// A range of a line's text in bytes. A change mark has kind 0 and flags 1 (only whitespace changed) and 2 (unimportant).
+struct GitDiffRun {
+  uint32_t start = 0, length = 0;
+  uint8_t  kind = 0, flags = 0;
+};
+using GitDiffRuns = std::vector<GitDiffRun>;
 struct GitDiffInfo {
   bool          loaded = false, failed = false, binary = false, too_large = false, new_file = false, deleted = false;
   std::string   error, note, path, old_path, text;
@@ -180,11 +190,50 @@ struct GitDiffInfo {
   int           hunks = 0;
   uint64_t      version = 0;  // Goes up whenever the document is read again.
   GitDiffLines  lines;
+  GitDiffRuns   runs;
+  std::string   language;  // Of the syntax runs: the new side's language, empty without colors.
+  bool          unimportant_only = false;  // Every changed line is unimportant under the diff rules (spec 8.3).
 };
 uint64_t    git_diff_version(uint64_t tab, const std::string& key);  // 0 while not loaded; cheap.
 std::string git_request_diff(uint64_t tab, const GitDiffQuery& query);  // The document's key.
 GitDiffInfo git_diff(uint64_t tab, const std::string& key);
 void        git_set_diff_limits(int64_t lines, int64_t bytes);
+// One rule set of Settings › Git › Diff Rules (spec 8.3): the first whose masks match a file applies; one without masks
+// matches every file.
+struct GitDiffRuleSet {
+  std::string              name;
+  std::vector<std::string> masks;
+  bool                     leading = false, trailing = false, amount = false, all_space = false;
+  bool                     blank_lines = false, line_ends = false, comments = false, letter_case = false;
+  std::vector<std::string> text_patterns, line_patterns;
+};
+using GitDiffRuleSets = std::vector<GitDiffRuleSet>;
+// What every diff document carries beside git's lines (Settings › Git): changes inside lines, syntax colors, the diff rules.
+// Documents made with other settings are made again, the old one shown meanwhile.
+struct GitDiffDetailOptions {
+  bool            marks = true, syntax = true;
+  GitDiffRuleSets rules;
+};
+// A pattern of a rule set: whether it compiled (the message and where), and whether it was switched off since because it made
+// matching give up.
+struct GitPatternState {
+  int         set = 0, index = 0;
+  bool        line = false;  // A "lines matching" pattern, else "text matching".
+  bool        ok = true, off = false;
+  std::string message;
+  int         position = -1;
+};
+using GitPatternStates = std::vector<GitPatternState>;
+GitPatternStates git_set_diff_detail(const GitDiffDetailOptions& options);
+GitPatternStates git_diff_rule_state();
+// A pattern tried on a sample line, for Settings: whether it compiles, and what it matches (runs of the sample, in bytes).
+struct GitPatternCheck {
+  bool        ok = true;
+  std::string message;
+  int         position = -1;
+  GitDiffRuns matches;
+};
+GitPatternCheck git_check_diff_pattern(const std::string& pattern, const std::string& sample);
 
 // --- The working tree (spec 7). group: 0 conflicts, 1 working directory, 2 untracked, 3 staged.
 struct GitChangeInfo {

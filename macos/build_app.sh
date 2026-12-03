@@ -72,6 +72,7 @@ for cache in Path(sys.argv[1]).rglob('__pycache__'):
     shutil.rmtree(cache)
 PY
 cp -R licenses "$app/Contents/Resources/"
+macos/tools/copy_fresh_themes.sh "$app"
 cp LICENSE THIRD_PARTY_NOTICES.md dependencies.json "$app/Contents/Resources/"
 cp build-macos/third_party/7zip/_o/7z.so "$app/Contents/MacOS/7z.so"
 # The terminal interface, for fc run (Lua scripts) and for people who want it.

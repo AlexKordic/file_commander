@@ -1,0 +1,26 @@
+{
+  "name": "Shell",
+  "extensions": ["sh", "bash", "zsh", "ksh", "command"],
+  "shebangs": ["sh", "bash", "zsh", "ksh", "dash"],
+  "filenames": [".zshrc", ".bashrc", ".profile", ".zprofile", ".bash_profile"],
+  "line_comments": [
+    {"text": "#", "word_start": true}
+  ],
+  "strings": [
+    {
+      "open": "\"",
+      "close": "\"",
+      "escape": "\\",
+      "multiline": true,
+      "interpolation": ["$(", "${"]
+    },
+    {"open": "$'", "close": "'", "escape": "\\", "multiline": true},
+    {"open": "'", "close": "'", "multiline": true},
+    {"open": "`", "close": "`", "escape": "\\", "multiline": true}
+  ],
+  "variable": "$",
+  "heredoc": true,
+  "identifier_chars": "-",
+  "keywords": ["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "select", "time", "return", "exit", "break", "continue", "local", "export", "readonly", "declare", "typeset", "unset", "shift", "set", "source", "alias", "eval", "exec", "trap"],
+  "constants": ["true", "false"]
+}

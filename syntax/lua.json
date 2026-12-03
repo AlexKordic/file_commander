@@ -1,0 +1,31 @@
+{
+  "name": "Lua",
+  "extensions": ["lua"],
+  "shebangs": ["lua", "luajit"],
+  "line_comments": ["--"],
+  "block_comments": [
+    {
+      "prefix": "--[",
+      "delimiter": {"chars": "=", "min": 0, "max": 16},
+      "open": "[",
+      "close": "]",
+      "suffix": "]",
+      "multiline": true
+    }
+  ],
+  "strings": [
+    {
+      "prefix": "[",
+      "delimiter": {"chars": "=", "min": 0, "max": 16},
+      "open": "[",
+      "close": "]",
+      "suffix": "]",
+      "multiline": true
+    },
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'", "escape": "\\"}
+  ],
+  "heuristics": {"calls": true},
+  "keywords": ["and", "break", "do", "else", "elseif", "end", "for", "function", "goto", "if", "in", "local", "not", "or", "repeat", "return", "then", "until", "while"],
+  "constants": ["true", "false", "nil"]
+}

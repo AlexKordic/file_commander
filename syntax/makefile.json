@@ -1,0 +1,14 @@
+{
+  "name": "Makefile",
+  "extensions": ["mk", "mak", "make"],
+  "filenames": ["Makefile", "makefile", "GNUmakefile"],
+  "line_comments": ["#"],
+  "strings": [
+    {"open": "\"", "close": "\"", "escape": "\\"},
+    {"open": "'", "close": "'"}
+  ],
+  "variable": "$",
+  "key_before": ":=",
+  "numbers": false,
+  "keywords": ["define", "endef", "else", "endif", "export", "ifdef", "ifeq", "ifndef", "ifneq", "include", "override", "private", "sinclude", "undefine", "unexport", "vpath"]
+}
