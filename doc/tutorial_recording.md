@@ -42,6 +42,32 @@ the external recorder inserts a labeled restart card and continues the same
 clock. Interrupted transfers return paused and require the lesson's explicit
 Resume action.
 
+## The published page, in one command
+
+The tutorial page (`docs/tutorial`, linked from the README) is made by one command, with File Commander's settings in `tools/tutorial_publish.json`:
+
+```sh
+python3 tools/tutorial_media.py publish --build     # build the app, record every lesson, encode, fill the page, check it
+python3 tools/tutorial_media.py publish --pilot     # three short lessons: a quick check of the whole pipeline
+python3 tools/tutorial_media.py publish --root ~/Movies/explainer/RECORDING --from encode   # reuse a recording
+python3 tools/tutorial_media.py serve docs/tutorial  # watch the page before committing it
+```
+
+It runs in stages. Each is recorded under the recording's `publish/` folder with its inputs and outputs, so a rerun skips what is up to date; `--from STAGE` starts again at a stage and `--until STAGE` stops after one.
+
+1. `preflight`: FFmpeg with libx264, the app build (`--build` rebuilds it) and the battery rule below.
+2. `presentation`: your look, read by the app itself (`FileCommander --export-presentation OUT.json`), checked so it holds no home folder, account or machine name, and kept with the recording so a resumed one looks the same.
+3. `record`: every course lesson, each in a separate app process with a private profile and demo files, in a window of 960×940 points on a 2× display captured at 960×940 (`capture_scale` 1).
+4. `validate`: the capture checks, then the timeline, captions and poster.
+5. `encode`: one H.264 pass with the config's settings (CRF 25, preset slow, tune animation, no B-frames, BT.709 colors, keyframes at lesson starts, no sound track), then a check of every packet's time against its image and a decode of the whole movie.
+6. `site`: the movie, captions, poster and `timeline.js` in `docs/tutorial`, and the README's tutorial block.
+7. `check`: `test/test_tutorial_page.cjs` in Chromium, Firefox and WebKit over a local server with byte ranges: no page errors; the movie's size and length; captions; the exact frame when seeking to a step and 0.4 s into it; played steps stopping at their end; a `#step=` link that selects without playing; colors as FFmpeg decodes them; four layouts down to a phone. It samples twelve steps; `--full` checks every one.
+8. `report`: `report.json` and a summary. Nothing is uploaded, committed or pushed: review the page first.
+
+**Your look.** The recording uses your FC theme, zoom, pane split, Option as Alt, Compose typography, scroll margin and sidebar; the Git view's look (layout, history rows and columns, column widths, time format, diff style, context, wrapping, whitespace, image diffs, syntax colors, Diff Rules, rulers, unfolding); and Fresh's theme, locale, visual editor settings and plugin visibility. "System" appearance is resolved when the look is gathered. Not carried, because lessons depend on them: key bindings (key badges and captions name the default keys); the panes' sort order, columns and single-pane mode (lessons set them on screen and reach files with arrow keys); and two Git view toggles a lesson flips (Ignore Unimportant Differences, Unfold All Merges). Never gathered: paths, bookmarks, sessions, the Git program and environment, Fresh's environment, language servers and plugin settings. In recordings the owner column shows your account as "you".
+
+**Battery.** Recording the whole course refuses on battery power unless `--allow-battery`, and so does encoding more than two minutes of video. The pilot and short slices are allowed.
+
 ## Outputs and local playback
 
 Open **Open Player** when recording finishes, or open `standalone.html` directly.

@@ -122,10 +122,15 @@ def record(root, app, capture_binary, catalog, geometry, selected=None, voice=No
         raise MediaError('Capture geometry needs x, y, pointsWidth, pointsHeight, and scale')
     if geometry['scale'] <= 0 or geometry['pointsWidth'] <= 0 or geometry['pointsHeight'] <= 0:
         raise MediaError('Window size and scale must be positive')
+    # The window is drawn at the display's scale; ScreenCaptureKit can deliver it smaller (captureScale 1 gives the point
+    # size), which is as sharp as an area average and spares the encoder a resize.
+    capture_scale = geometry.get('captureScale', geometry['scale'])
+    if isinstance(capture_scale, bool) or not isinstance(capture_scale, (int, float)) or not 0 < capture_scale <= geometry['scale']:
+        raise MediaError('captureScale must be positive and at most the display scale')
     if not isinstance(fps, int) or isinstance(fps, bool) or not 1 <= fps <= 60:
         raise MediaError('Capture frame rate must be an integer from 1 to 60')
-    geometry = dict(geometry, width=(math.floor(geometry['pointsWidth'] * geometry['scale'] + .5) + 1) // 2 * 2,
-                    height=(math.floor(geometry['pointsHeight'] * geometry['scale'] + .5) + 1) // 2 * 2)
+    geometry = dict(geometry, width=(math.floor(geometry['pointsWidth'] * capture_scale + .5) + 1) // 2 * 2,
+                    height=(math.floor(geometry['pointsHeight'] * capture_scale + .5) + 1) // 2 * 2)
     # Estimate compressed PNG storage, not a promise about the encoded movie.
     estimate = max(512 * 1024 * 1024, int(geometry['width'] * geometry['height'] * fps *
                                        sum(lesson.get('duration', 60) for lesson in lessons) * .12))

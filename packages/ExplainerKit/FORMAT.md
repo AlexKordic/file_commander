@@ -87,13 +87,11 @@ or reordered B-frames. Maximum timestamp rounding is half a tick (about 5.56 µs
 packet interval checks and complete decode results. VFR files are additional
 artifacts; the primary movie, players, source images and manifests are preserved.
 
+Narration is optional. A timeline without narration clips makes movies without a sound track (no silent track), and the page says the tutorial has no sound.
+
 ## External capture session handshake
 
-The supervisor creates a private config with absolute `folder`, `session`,
-`scriptPath`, optional `narration`, lesson metadata and geometry:
-`x`, `y`, `pointsWidth`, `pointsHeight`, native `scale`, physical `width`, `height`.
-Coordinates are macOS screen points, bottom-left origin. Output pads odd pixel
-dimensions by one pixel; it never silently crops or rescales the selected window.
+The supervisor creates a private config with absolute `folder`, `session`, `scriptPath`, optional `narration`, lesson metadata and geometry: `x`, `y`, `pointsWidth`, `pointsHeight`, native `scale`, optional `captureScale`, and the captured `width` and `height`. Coordinates are macOS screen points, bottom-left origin. The window is drawn at the display's `scale`; `captureScale` (at most `scale`) asks ScreenCaptureKit for smaller images, for example 1 for the window's point size, and `width` and `height` follow from it. Output pads odd pixel dimensions by one pixel; it never crops the selected window.
 It launches hosts with `--record-session CONFIG`, `--record-take LESSON`,
 `--profile DIRECTORY` and `--tutorial-world DIRECTORY`. Hosts may ignore bootstrap
 arguments they do not use; the independent counter host only reads the config.

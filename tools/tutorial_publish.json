@@ -1,0 +1,60 @@
+{
+ "schema": 1,
+ "repository": "..",
+ "title": "File Commander tutorial",
+ "app": "build-macos/File Commander.app",
+ "executable": "FileCommander",
+ "capture": "build-macos/File Commander.app/Contents/MacOS/tutorial-capture",
+ "build": [
+  "macos/build_app.sh"
+ ],
+ "sources": [
+  "macos/Sources",
+  "packages/ExplainerKit/Sources"
+ ],
+ "catalog": "macos/Sources/FileCommander/Explainers",
+ "output": "~/Movies/explainer",
+ "presentation": "profile",
+ "window": {
+  "points": [
+   960,
+   940
+  ],
+  "scale": 2,
+  "x": 0,
+  "y": 71
+ },
+ "capture_scale": 1,
+ "exclude": [],
+ "pilot": [
+  "welcome",
+  "navigate",
+  "git_view"
+ ],
+ "encoding": {
+  "size": [
+   960,
+   940
+  ],
+  "crf": 25,
+  "preset": "slow",
+  "tune": "animation",
+  "color": "bt709",
+  "keyframes": "lessons"
+ },
+ "site": {
+  "folder": "docs/tutorial",
+  "readme": "README.md",
+  "url": "https://alexkordic.github.io/file_commander/tutorial/",
+  "where": ", recorded in the macOS app"
+ },
+ "checks": {
+  "script": "test/test_tutorial_page.cjs",
+  "tools": "build-tutorial-media/browser-tools",
+  "browsers": [
+   "chromium",
+   "firefox",
+   "webkit"
+  ]
+ }
+}

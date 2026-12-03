@@ -19,7 +19,8 @@ from tutorial_media.render import build, html_player, narration_track, probe
 from tutorial_media.speech import pcm_duration, prepare, run
 from tutorial_media.supervise import record, acquire_desktop
 from tutorial_media.qualification import qualify, handoff
-from tutorial_media.vfr import build_vfr, image_timing
+from tutorial_media.vfr import Encoding, build_vfr, image_timing, lesson_keyframes, top_level_boxes
+from tutorial_media.publish import Publication, check_private
 
 
 def png(path, rgb, width=200, height=100):
@@ -247,6 +248,32 @@ class TutorialMediaTests(unittest.TestCase):
                        host_options=dict(options, sidebarShown=True))
             children.assert_not_called()
 
+    def test_capture_scale_sizes_the_images_and_is_checked(self):
+        from types import SimpleNamespace
+        binary = self.root / 'host'
+        binary.write_text('#!/bin/sh\nexit 0\n'); binary.chmod(0o700)
+        catalog = self.root / 'catalog.json'
+        write_json(catalog, [dict(id='sample', title='Sample', steps=[dict(id='sample.step-0.action', caption='Step')])])
+        seen = []
+
+        def spawn(command, **kwargs):
+            seen.append(json.loads((self.root / 'scaled/capture/sample/config.json').read_text()))
+            raise RuntimeError('stop after the take is configured')
+
+        with patch('tutorial_media.supervise.executable', return_value='encoder'), \
+             patch('tutorial_media.supervise.subprocess.check_output', return_value='{"capture_permission":true}'), \
+             patch('tutorial_media.supervise.subprocess.Popen', side_effect=spawn):
+            # A window of 200×100 points on a 2× display, captured at its point size.
+            with self.assertRaises(RuntimeError):
+                record(self.root / 'scaled', binary, binary, catalog, dict(x=0, y=0, pointsWidth=200, pointsHeight=100, scale=2,
+                       captureScale=1), silent=True, render=False)
+            geometry = seen[0]['geometry']
+            self.assertEqual((geometry['width'], geometry['height'], geometry['scale'], geometry['captureScale']), (200, 100, 2, 1))
+            for wrong in (0, 3, True):
+                with self.subTest(captureScale=wrong), self.assertRaisesRegex(MediaError, 'captureScale'):
+                    record(self.root / 'wrong', binary, binary, catalog, dict(x=0, y=0, pointsWidth=200, pointsHeight=100, scale=2,
+                           captureScale=wrong), silent=True, render=False)
+
     def test_asset_escape_is_rejected(self):
         self.change(lambda value: value['frames'][0].update(path='../../../outside.png'))
         with self.assertRaisesRegex(MediaError, 'escapes'):
@@ -416,6 +443,59 @@ class TutorialMediaTests(unittest.TestCase):
         self.assertFalse((self.root / 'standalone.html').exists())
         self.assertFalse((self.root / 'validation.json').exists())
 
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg is the integration dependency')
+    def test_page_encoding_scales_tags_colors_and_has_no_sound_track_without_narration(self):
+        encoding = Encoding(crf=25, threads=1, preset='slow', tune='animation', width=100, height=50, color='bt709',
+                            keyframes='lessons', name='tutorial-page.mp4', report='validation-page.json')
+        result = build_vfr(self.root, encoding=encoding)
+        movie = self.root / 'render/tutorial-page.mp4'
+        info = probe(movie)
+        self.assertEqual([s['codec_type'] for s in info['streams'] if s['codec_type'] in ('video', 'audio')], ['video'])
+        video = info['streams'][0]
+        self.assertEqual((video['width'], video['height']), (100, 50))
+        self.assertEqual((video['color_space'], video['color_primaries'], video['color_transfer']), ('bt709', 'bt709', 'iec61966-2-1'))
+        self.assertLess(top_level_boxes(movie).index('moov'), top_level_boxes(movie).index('mdat'))
+        self.assertFalse(result['narrated'])
+        self.assertIn('no-sound-track', result['checks'])
+        self.assertEqual((result['source_width'], result['width']), (200, 100))
+        self.assertTrue((self.root / 'validation-page.json').is_file())
+        self.assertFalse((self.root / 'render/narration-vfr.wav').exists())
+        # The red image keeps its red after the BT.709 round trip (within the 4:2:0 and quantizer error).
+        import subprocess
+        pixels = subprocess.check_output([shutil.which('ffmpeg'), '-v', 'error', '-i', str(movie), '-frames:v', '1',
+                                          '-vf', 'scale=1:1:in_color_matrix=bt709', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'])
+        self.assertLess(max(abs(a - b) for a, b in zip(pixels, (230, 20, 20))), 12)
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'FFmpeg is the integration dependency')
+    def test_narrated_course_keeps_its_sound_track(self):
+        clip = self.root / 'narration/sample.step-0.wav'; audio(clip)
+        write_json(self.root / 'narration/script.json', dict(language='en', clips={'sample.step-0': dict(
+            path='narration/sample.step-0.wav', duration_ns=200_000_000, sha256=digest(clip), text='Narrated step')}))
+        result = build_vfr(self.root, encoding=Encoding(crf=30, threads=1, width=100, height=50))
+        self.assertTrue(result['narrated'])
+        streams = [s['codec_name'] for s in probe(self.root / 'render/tutorial-vfr.mp4')['streams'] if s['codec_type'] == 'audio']
+        self.assertEqual(streams, ['aac'])
+
+    def test_lesson_keyframes_never_fall_after_the_lessons_first_frame(self):
+        # 32.682123084 s is tick 2941391 on the movie's clock, 32.68212222 s: rounding the lesson's start to a microsecond
+        # gave 32.682123 s, after the frame, and FFmpeg put the keyframe on the next one (the full course of 2026-12-03).
+        starts = [0, 1_000_011_111, 7_999_999_999, 32_682_123_084]
+        for start, forced in zip(starts, lesson_keyframes(dict(lessons=[dict(start_ns=s) for s in starts]))):
+            tick = (start * 90_000 + 500_000_000) // 1_000_000_000
+            micro = int(forced.replace('.', ''))
+            self.assertLessEqual(micro * 90_000, tick * 1_000_000)
+            self.assertGreater(micro * 90_000, (tick - 1) * 1_000_000)
+        self.assertEqual(lesson_keyframes(dict(lessons=[dict(start_ns=32_682_123_084)])), ['32.682122'])
+
+    def test_encoding_settings_are_checked_before_writing(self):
+        for encoding, message in [(Encoding(preset='quick'), 'preset'), (Encoding(tune='film-noir'), 'tune'),
+                                  (Encoding(width=101, height=50), 'even'), (Encoding(width=100), 'both'),
+                                  (Encoding(color='p3'), 'color'), (Encoding(keyframes='steps'), 'keyframe'),
+                                  (Encoding(name='../x.mp4'), 'plain file names')]:
+            with self.subTest(message=message), self.assertRaisesRegex(MediaError, message):
+                build_vfr(self.root, encoding=encoding)
+        self.assertFalse((self.root / 'render').exists())
+
     @unittest.skipUnless(shutil.which('ffmpeg'), 'FFmpeg normalizes imported audio')
     def test_imported_speech_cache_and_text_invalidation(self):
         imported = self.root / 'imported'; audio(imported / 'example.caption.wav')
@@ -441,6 +521,72 @@ class TutorialMediaTests(unittest.TestCase):
         page = output.read_text()
         self.assertNotIn('</script><script>bad()', page)
         self.assertNotIn('</title><script>alert', page)
+
+
+
+class PresentationStageTests(unittest.TestCase):
+    """The publish stage that gathers the user's look through the app; a stand-in app writes what the real one would."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.folder)
+        self.app = self.folder / 'Host.app'
+        (self.app / 'Contents/MacOS').mkdir(parents=True)
+        self.root = self.folder / 'recording'
+        self.config = dict(app=self.app, executable='Host', presentation='profile')
+
+    def host(self, document, status=0):
+        script = self.app / 'Contents/MacOS/Host'
+        # The stand-in writes its document to the path after --export-presentation, as the app does.
+        script.write_text('#!/bin/sh\nwhile [ "$1" != --export-presentation ]; do shift; done\n'
+                          f"cat > \"$2\" <<'EOF'\n{json.dumps(document)}\nEOF\nexit {status}\n")
+        script.chmod(0o755)
+
+    def publication(self):
+        publication = Publication(self.config, self.root, log=lambda *_: None)
+        self.root.mkdir(parents=True, exist_ok=True)
+        (self.root / 'publish').mkdir(exist_ok=True)
+        return publication
+
+    def look(self, theme='Ocean'):
+        return dict(schema=2, source='profile', appearance='dark',
+                    host_options=dict(sidebarShown=False, appPresentation=dict(theme=dict(name=theme), zoom=1.25)))
+
+    def test_privacy_gate_refuses_the_home_folder_and_account_name_wherever_they_hide(self):
+        check_private(self.look())
+        for planted in (str(Path.home()) + '/themes/x.json', 'built by ' + Path.home().name):
+            with self.subTest(planted=planted), self.assertRaises(MediaError):
+                check_private(dict(host_options=dict(freshThemes={'x.json': dict(note=planted)})))
+
+    def test_exported_look_is_checked_kept_and_reused(self):
+        self.host(self.look())
+        self.publication().presentation(forced=False)
+        stored = json.loads((self.root / 'presentation.json').read_text())
+        self.assertEqual(stored['host_options']['appPresentation']['theme']['name'], 'Ocean')
+        # A rerun, or a resumed recording, keeps the stored look even when the user's has changed since.
+        self.host(self.look('Changed'))
+        self.publication().presentation(forced=False)
+        self.assertEqual(json.loads((self.root / 'presentation.json').read_text())['host_options']['appPresentation']['theme']['name'], 'Ocean')
+        # Starting from this stage gathers it again.
+        self.publication().presentation(forced=True)
+        self.assertEqual(json.loads((self.root / 'presentation.json').read_text())['host_options']['appPresentation']['theme']['name'], 'Changed')
+
+    def test_refused_export_leaves_nothing_to_reuse(self):
+        private = self.look(); private['host_options']['note'] = str(Path.home())
+        unknown = dict(schema=3, host_options={})
+        for document in (private, unknown):
+            with self.subTest(schema=document.get('schema')):
+                self.host(document)
+                with self.assertRaises(MediaError):
+                    self.publication().presentation(forced=False)
+                self.assertEqual(sorted(p.name for p in self.root.iterdir()), ['publish'])
+
+    def test_default_look_needs_no_app(self):
+        self.config['presentation'] = 'default'
+        self.config['appearance'] = 'light'
+        self.publication().presentation(forced=False)
+        stored = json.loads((self.root / 'presentation.json').read_text())
+        self.assertEqual((stored['source'], stored['appearance'], stored['host_options']), ('default', 'light', {}))
 
 
 if __name__ == '__main__':

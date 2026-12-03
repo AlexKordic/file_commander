@@ -1,4 +1,5 @@
-"""Command-line entry point; deliberately has no publishing operation."""
+"""Command-line entry point. `publish` runs every stage from recording to a filled page; nothing here uploads, commits
+or pushes."""
 import argparse
 import json
 import sys
@@ -64,6 +65,24 @@ def main(argv=None):
     capture.add_argument('--resume', action='store_true')
     capture.add_argument('--retake', help='With --resume, re-record these comma-separated lesson IDs and retain the others')
     capture.add_argument('--capture-only', action='store_true')
+    whole = commands.add_parser('publish', help='Record, encode and fill the page in one run; never uploads, commits or pushes')
+    whole.add_argument('--config', type=Path, required=True, help="The host's publication config (JSON)")
+    whole.add_argument('--root', type=Path, help='A recording to continue or rebuild; default: a new one in the output folder')
+    whole.add_argument('--from', dest='start', help='Start again at this stage, redoing it and every later one')
+    whole.add_argument('--until', help='Stop after this stage')
+    whole.add_argument('--pilot', action='store_true', help="Only the config's pilot lessons: a quick check of the whole pipeline")
+    whole.add_argument('--build', action='store_true', help='Build the app first')
+    whole.add_argument('--full', action='store_true', help='Check every step of the page, not a sample')
+    whole.add_argument('--allow-battery', action='store_true', help='Record or encode the whole course on battery power')
+    pages = commands.add_parser('site', help="Fill a page's data from a recording's movie")
+    pages.add_argument('root', type=Path)
+    pages.add_argument('--movie', type=Path, required=True)
+    pages.add_argument('--folder', type=Path, required=True)
+    pages.add_argument('--readme', type=Path)
+    pages.add_argument('--url')
+    local = commands.add_parser('serve', help='Serve a page folder locally, with the byte ranges movies need')
+    local.add_argument('folder', type=Path)
+    local.add_argument('--port', type=int, default=8765)
     publish = commands.add_parser('publication', help='Prepare a README snippet; never uploads or publishes')
     publish.add_argument('root', type=Path)
     publish.add_argument('--player-url', required=True)
@@ -103,6 +122,16 @@ def main(argv=None):
             print(json.dumps(qualify(args.root, args.browser_report), indent=2))
         elif args.command == 'handoff':
             print(handoff(args.root))
+        elif args.command == 'publish':
+            from .publish import main as publish_main
+            publish_main(args)
+        elif args.command == 'site':
+            from .site import fill_site
+            outputs, _ = fill_site(args.root, args.movie, args.folder, args.readme, args.url)
+            print('\n'.join(outputs))
+        elif args.command == 'serve':
+            from .site import serve
+            serve(args.folder, args.port)
         elif args.command == 'publication':
             publication(args.root, args.player_url, args.video_url, args.poster_url)
     except (MediaError, OSError, KeyError, ValueError) as error:

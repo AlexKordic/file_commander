@@ -84,17 +84,28 @@ def probe(path):
     return json.loads(run([executable('ffprobe'), '-v', 'error', '-show_streams', '-show_format', '-of', 'json', str(path)], timeout=30).stdout)
 
 
+def page_assets(root, timeline):
+    """What every player needs beside its movie: the timeline, captions and a poster (the image showing at one second,
+    or halfway through a shorter course)."""
+    render = root / 'render'
+    render.mkdir(exist_ok=True)
+    write_json(render / 'timeline.json', timeline)
+    (render / 'captions.vtt').write_text(subtitles(timeline))
+    (render / 'captions.srt').write_text(subtitles(timeline, srt=True))
+    frames = timeline['frames']
+    first = next((frame for frame in frames if frame['pts_ns'] >= min(NS, timeline['duration_ns'] // 2)), frames[0])
+    shutil.copyfile(asset(root, first['path']), render / 'poster.png')
+    return render
+
+
 def build(root, quality=18, threads=4, title=None):
     root = Path(root).resolve()
     timeline = compile_timeline(root)
     if title:
         timeline['title'] = title
-    render = root / 'render'
-    render.mkdir(exist_ok=True)
     (root / 'validation.json').unlink(missing_ok=True)
-    write_json(render / 'timeline.json', timeline)
-    (render / 'captions.vtt').write_text(subtitles(timeline))
-    (render / 'captions.srt').write_text(subtitles(timeline, srt=True))
+    render = page_assets(root, timeline)
+    narrated = bool(timeline.get('narration'))
     concat = ['ffconcat version 1.0']
     frames = timeline['frames']
     for i, frame in enumerate(frames):
@@ -106,7 +117,8 @@ def build(root, quality=18, threads=4, title=None):
     # Repeating the final input allows the concat demuxer to realize its hold.
     concat += ['file ' + ffquote(asset(root, frames[-1]['path'])), 'option framerate 1000000']
     (render / 'frames.ffconcat').write_text('\n'.join(concat) + '\n')
-    narration_track(root, timeline, render / 'narration.wav')
+    if narrated:
+        narration_track(root, timeline, render / 'narration.wav')
     (render / 'chapters.ffmetadata').write_text(chapter_metadata(timeline))
     movie = render / 'tutorial.mp4'
     temporary = render / 'tutorial.partial.mp4'
@@ -114,29 +126,28 @@ def build(root, quality=18, threads=4, title=None):
     print(f'Assembling {len(frames)} images at {timeline["width"]}×{timeline["height"]}, {duration:.2f}s', flush=True)
     encoder = executable('ffmpeg')
     command = [encoder, '-v', 'warning', '-xerror', '-nostdin', '-y', '-err_detect', 'explode', '-f', 'concat', '-safe', '0',
-               '-i', str(render / 'frames.ffconcat'), '-i', str(render / 'narration.wav'),
-               '-i', str(render / 'chapters.ffmetadata'), '-map', '0:v:0', '-map', '1:a:0', '-map_metadata', '2',
+               '-i', str(render / 'frames.ffconcat')] + (['-i', str(render / 'narration.wav')] if narrated else []) + [
+               '-i', str(render / 'chapters.ffmetadata'), '-map', '0:v:0'] + (['-map', '1:a:0'] if narrated else []) + [
+               '-map_metadata', '2' if narrated else '1',
                '-vf', f'fps={timeline["fps"]}', '-fps_mode', 'cfr', '-c:v', 'libx264', '-crf', str(quality),
-               '-preset', 'medium', '-threads', str(threads), '-pix_fmt', 'yuv420p',
-               '-c:a', 'aac', '-b:a', '128k', '-ar', '48000', '-movflags', '+faststart',
-               '-t', f'{duration:.9f}', str(temporary)]
+               '-preset', 'medium', '-threads', str(threads), '-pix_fmt', 'yuv420p'] + (
+               ['-c:a', 'aac', '-b:a', '128k', '-ar', '48000'] if narrated else ['-an']) + [
+               '-movflags', '+faststart', '-t', f'{duration:.9f}', str(temporary)]
     try:
         run(command, timeout=max(180, duration * 12))
         measured = probe(temporary)
         video = next(s for s in measured['streams'] if s['codec_type'] == 'video')
-        audio = next(s for s in measured['streams'] if s['codec_type'] == 'audio')
+        audio = next((s for s in measured['streams'] if s['codec_type'] == 'audio'), None)
         if (video['width'], video['height']) != (timeline['width'], timeline['height']):
             raise MediaError('Encoded movie dimensions differ from selected window resolution')
         tolerance = 1 / timeline['fps'] + 0.025
         if abs(float(measured['format']['duration']) - duration) > tolerance:
             raise MediaError('Encoded movie duration differs from its presentation timeline')
-        if video['codec_name'] != 'h264' or audio['codec_name'] != 'aac':
-            raise MediaError('Expected H.264 video and AAC narration')
+        if video['codec_name'] != 'h264' or (audio or {}).get('codec_name') != ('aac' if narrated else None):
+            raise MediaError('Expected H.264 video, with AAC narration only when the course is narrated')
         temporary.replace(movie)
     finally:
         temporary.unlink(missing_ok=True)
-    first = next((frame for frame in frames if frame['pts_ns'] >= min(NS, timeline['duration_ns'] // 2)), frames[0])
-    shutil.copyfile(asset(root, first['path']), render / 'poster.png')
     web = root / 'web'
     web.mkdir(exist_ok=True)
     for name in ('tutorial.mp4', 'poster.png', 'captions.vtt'):

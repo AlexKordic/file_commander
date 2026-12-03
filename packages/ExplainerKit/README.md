@@ -128,6 +128,8 @@ build/version is recorded in validation output. Check the chosen speech voice's
 applicable publication terms before distributing its audio; the package's MIT
 license does not grant rights to third-party voices or footage.
 
+`publish --config HOST.json` runs everything in one command and stages: preflight, presentation (the host's `--export-presentation` flag, checked for private values), record, validate, encode, site (a page folder's movie, captions, poster and `timeline.js`), check (a page test script in real browsers) and report. Each stage records its inputs and outputs, so a rerun skips what is up to date and `--from STAGE` starts again there. File Commander's config and its guide are examples: `tools/tutorial_publish.json` and `doc/tutorial_recording.md`.
+
 `publication` only prepares a README snippet with supplied URLs. Recording and
 building never upload, publish, commit, push, or install anything. README scripts
 cannot run on GitHub; put the interactive player on a static page and link its

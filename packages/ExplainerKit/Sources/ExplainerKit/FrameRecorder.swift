@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 public final class TutorialFrameRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
   public struct Geometry: Codable, Equatable, Sendable {
     public var x, y, pointsWidth, pointsHeight, scale: Double
+    /// The captured images' scale when smaller than the display's (`width` and `height` are then computed with it).
+    public var captureScale: Double?
     public var width, height: Int
     public init(frame: CGRect, scale: CGFloat) {
       x = frame.minX; y = frame.minY; pointsWidth = frame.width; pointsHeight = frame.height
