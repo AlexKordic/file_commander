@@ -288,8 +288,22 @@ std::string switch_to_editor();
 struct RestartResult {
   int         status = 2;  // 0 ready, 1 needs confirmation to import a legacy checkpoint, 2 failed
   std::string error;
+  bool        forced = false;   // the backend had to be signalled
+  std::string checkpoint;       // "confirmed", "signal", "recovery" or "none" (see EditorManager::RestartReport)
 };
 RestartResult restart_editor(bool allow_legacy);
+// Restart Editor Backend without blocking the main thread: begin (main thread;
+// returns an error or ""), run (any thread; can take tens of seconds), finish
+// (main thread).
+std::string   begin_restart_editor(bool allow_legacy);
+struct RestartRun { int code = -1; std::string output; };
+RestartRun    run_pending_restart();
+RestartResult finish_restart_editor(int code, const std::string& output, bool allow_legacy);
+// The last editor operation failed because the backend runs but won't talk.
+// Reading it clears it.
+bool take_editor_unresponsive();
+// App quit: the backend checkpoints and stops unless another client uses it.
+void stop_editor_for_quit();
 void set_editor_session(const std::string& session_store, const StringList& environment);
 void set_editor_switch_key(const std::string& key);
 // The app draws Fresh's scene natively: attaches carry the session's scene socket when it has one.

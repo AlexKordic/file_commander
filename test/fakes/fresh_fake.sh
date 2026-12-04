@@ -27,8 +27,9 @@ if [[ "${1-}" == "--cmd" && "${2-}" == "session" && "${3-}" == "ensure" ]]; then
 fi
 
 if [[ "${1-}" == "--cmd" && "${2-}" == "session" && "${3-}" == "prepare-restart" ]]; then
-  if [[ "${FC_FRESH_FAKE_RESTART_RC:-0}" == "20" && "${5-}" == "--allow-legacy-checkpoint" ]]; then exit 0; fi
+  if [[ "${FC_FRESH_FAKE_RESTART_RC:-0}" == "20" && " $* " == *" --allow-legacy-checkpoint "* ]]; then exit 0; fi
   if [[ "${FC_FRESH_FAKE_RESTART_RC:-0}" != "0" ]]; then printf '%s\n' 'Restart checkpoint unavailable' >&2; fi
+  if [[ "${FC_FRESH_FAKE_RESTART_RC:-0}" == "0" && " $* " == *" --force "* ]]; then printf '%s\n' '{"forced":false,"checkpoint":"confirmed"}'; fi
   exit "${FC_FRESH_FAKE_RESTART_RC:-0}"
 fi
 

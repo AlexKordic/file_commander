@@ -341,11 +341,34 @@ public final class Engine {
   /// The files handed to the editor, the most recent last.
   public var editorOpenedFiles: [String] { Engine.strings(fce.editor_opened_files()) }
   public func switchToEditor() -> String? { message(fce.switch_to_editor()) }
-  /// 0 ready, 1 needs confirmation for a legacy checkpoint, 2 failed.
-  public func restartEditor(allowLegacy: Bool) -> (status: Int, error: String) {
-    let r = fce.restart_editor(allowLegacy)
-    return (Int(r.status), String(r.error))
+  /// How Restart Editor Backend ended. `status`: 0 ready, 1 needs confirmation for a
+  /// legacy checkpoint, 2 failed. `forced`: the backend had to be signalled.
+  /// `checkpoint`: "confirmed" or "signal" (unsaved text was saved on the way out),
+  /// "recovery" (it was killed; the last recovery save, at most a few seconds old,
+  /// restores) or "none" (it wasn't running).
+  public struct EditorRestart: Sendable {
+    public let status: Int
+    public let error: String
+    public let forced: Bool
+    public let checkpoint: String
   }
+  /// Restarts the editor backend. Only the command runs off the main actor; the
+  /// session bookkeeping before and after stays on it.
+  public func restartEditor(allowLegacy: Bool) async -> EditorRestart {
+    let problem = String(fce.begin_restart_editor(allowLegacy))
+    if !problem.isEmpty { return EditorRestart(status: 2, error: problem, forced: false, checkpoint: "") }
+    let run = await Task.detached(priority: .userInitiated) { () -> (Int32, String) in
+      let r = fce.run_pending_restart()
+      return (r.code, String(r.output))
+    }.value
+    let r = fce.finish_restart_editor(run.0, std.string(run.1), allowLegacy)
+    return EditorRestart(status: Int(r.status), error: String(r.error), forced: r.forced, checkpoint: String(r.checkpoint))
+  }
+  /// The last editor operation failed because the backend runs but won't talk;
+  /// Restart Editor Backend is the way out. Reading it clears it.
+  public func takeEditorUnresponsive() -> Bool { fce.take_editor_unresponsive() }
+  /// On quit: the backend checkpoints and stops unless another client uses it. Never waits.
+  public func stopEditorForQuit() { fce.stop_editor_for_quit() }
   public func setEditorSession(store: String, environment: [String]) {
     fce.set_editor_session(std.string(store), Engine.cxx(environment))
   }

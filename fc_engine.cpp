@@ -904,12 +904,51 @@ StringList editor_opened_files() {
   for (const auto& f : app().editor().opened_files()) out.push_back(is_remote(f) ? Location::decode(f.native()).display() : f.native());
   return out;
 }
-RestartResult restart_editor(bool allow_legacy) {
+namespace {
+RestartResult restart_result(EditorManager::RestartResult result, std::string error, const EditorManager::RestartReport& report) {
   RestartResult out;
-  if (!started()) return out;
-  auto result = app().editor().prepare_restart(app().pane(app().focused_side()).dir().path, allow_legacy, out.error);
-  out.status  = result == EditorManager::RestartResult::Ready ? 0 : result == EditorManager::RestartResult::NeedsLegacyConfirmation ? 1 : 2;
+  out.status     = result == EditorManager::RestartResult::Ready ? 0 : result == EditorManager::RestartResult::NeedsLegacyConfirmation ? 1 : 2;
+  out.error      = std::move(error);
+  out.forced     = report.forced;
+  out.checkpoint = report.checkpoint;
   return out;
+}
+// Written by begin_restart_editor on the main thread before the task that
+// reads it in run_pending_restart is started.
+EditorManager::RestartCommand pending_restart;
+}  // namespace
+
+RestartResult restart_editor(bool allow_legacy) {
+  if (!started()) return {};
+  std::string error;
+  EditorManager::RestartReport report;
+  auto result = app().editor().prepare_restart(app().pane(app().focused_side()).dir().path, allow_legacy, error, &report);
+  return restart_result(result, error, report);
+}
+std::string begin_restart_editor(bool allow_legacy) {
+  if (!started()) return "Not started";
+  std::string error;
+  pending_restart = {};
+  if (!app().editor().restart_command(app().pane(app().focused_side()).dir().path, allow_legacy, pending_restart, error))
+    return error.empty() ? "The editor restart could not start" : error;
+  return {};
+}
+RestartRun run_pending_restart() {
+  RestartRun run;
+  if (pending_restart.args.empty()) { run.output = "No editor restart is pending"; return run; }
+  run.code = EditorManager::run_restart_command(pending_restart, run.output);
+  return run;
+}
+RestartResult finish_restart_editor(int code, const std::string& output, bool allow_legacy) {
+  if (!started()) return {};
+  std::string error;
+  EditorManager::RestartReport report;
+  auto result = app().editor().finish_restart(code, output, allow_legacy, error, &report);
+  return restart_result(result, error, report);
+}
+bool take_editor_unresponsive() { return started() && app().editor().take_last_error_unresponsive(); }
+void stop_editor_for_quit() {
+  if (started()) app().editor().stop_for_quit();
 }
 void set_editor_session(const std::string& session_store, const StringList& environment) {
   if (!started()) return;

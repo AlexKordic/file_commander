@@ -3,7 +3,9 @@
 
 #include "bfs.hpp"
 
+#include <cstdio>
 #include <functional>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -62,14 +64,40 @@ class EditorManager {
   bool switch_next(std::string& error);
   bool switch_prev(std::string& error);
   enum class RestartResult { Ready, NeedsLegacyConfirmation, Failed };
-  RestartResult prepare_restart(const Filepath& initial_directory, bool allow_legacy_checkpoint, std::string& error);
+  // How a forced restart kept unsaved text: "confirmed" (the backend acknowledged a
+  // restart checkpoint), "signal" (it saved one when told to stop), "recovery" (it
+  // was killed; its last periodic recovery save restores) or "none" (it wasn't running).
+  struct RestartReport { bool forced = false; std::string checkpoint; };
+  // Restart Editor Backend always forces: a backend that won't checkpoint is stopped anyway.
+  RestartResult prepare_restart(const Filepath& initial_directory, bool allow_legacy_checkpoint, std::string& error,
+                                RestartReport* report = nullptr);
+  // The same in two halves, so a caller can run the command off its main thread:
+  // restart_command() resolves the session and builds the command line (fast, touches
+  // state); run_restart_command() runs it (slow, touches none); finish_restart() reads
+  // the result back into the session state.
+  struct RestartCommand { Filepath cwd; std::vector<std::string> args; std::vector<std::string> environment; };
+  bool          restart_command(const Filepath& initial_directory, bool allow_legacy_checkpoint, RestartCommand& command, std::string& error);
+  static int    run_restart_command(const RestartCommand& command, std::string& output);
+  RestartResult finish_restart(int exit_code, const std::string& output, bool allow_legacy_checkpoint, std::string& error,
+                               RestartReport* report = nullptr);
+  // Whether the last editor operation failed because the backend runs but won't
+  // talk (Fresh exits 22): FC then offers Restart Editor Backend.
+  bool last_error_unresponsive() const { return _last_unresponsive; }
+  // The same, cleared by reading it, so FC offers the restart once per failure.
+  bool take_last_error_unresponsive() { return std::exchange(_last_unresponsive, false); }
+  // App quit: ask the backend to checkpoint and stop unless another client uses it.
+  // Runs detached, so quitting never waits for it.
+  void stop_for_quit() const;
+  // A forced restart can take tens of seconds; every other command keeps 25.
+  static constexpr int kRestartTimeoutSeconds = 45;
 
  private:
   RunForeground _run_foreground;
   StatusSink    _status_sink;
   AttachHandler _attach_handler;
   bool          _scene_attach = false;
-  std::string   scene_socket(const EditorSessionInfo& session);
+  std::string   scene_socket(const EditorSessionInfo& session, int* exit_code = nullptr, std::string* output = nullptr);
+  bool          _last_unresponsive = false;
   std::vector<std::string> _extra_environment;
   std::vector<std::string> environment() const;
 
@@ -93,7 +121,10 @@ class EditorManager {
   std::string create_session_id(const Filepath& directory);
   std::string pretty_name_for_dir(const Filepath& directory) const;
 
-  int run_command(const Filepath& cwd, const std::vector<std::string>& args, bool interactive, std::string* diagnostic = nullptr) const;
+  int run_command(const Filepath& cwd, const std::vector<std::string>& args, bool interactive, std::string* diagnostic = nullptr,
+                  int timeout_seconds = 25) const;
+  static int spawn_and_wait(const Filepath& cwd, const std::vector<std::string>& args, const std::vector<std::string>& environment,
+                            bool interactive, std::FILE* capture, int timeout_seconds);
 
   bool attach_session(const std::string& id, std::string& error);
 

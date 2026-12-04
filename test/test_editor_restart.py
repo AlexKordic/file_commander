@@ -177,7 +177,125 @@ def legacy_consent(binary):
             for listener in listeners: listener.close()
 
 
+def forced(binary, root, env, *flags, timeout=45):
+    result = subprocess.run([str(binary), "--cmd", "session", "prepare-restart", "restart-test", "--force", *flags],
+                            cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout)
+    report = None
+    for line in reversed(result.stdout.decode().splitlines()):
+        if line.startswith("{"):
+            report = json.loads(line); break
+    return result, report
+
+
+def session_files(root):
+    """What the backend left in the runtime directory, apart from the startup lock."""
+    runtime = root / "runtime/fresh"
+    return sorted(p.name for p in runtime.iterdir() if p.name.startswith("restart-test") and not p.name.endswith(".start.lock")) if runtime.exists() else []
+
+
+def forced_restart(binary):
+    """--force restarts a backend that is shared, frozen or gone, and only ever signals that backend."""
+    with tempfile.TemporaryDirectory(prefix="fc-force-", dir="/tmp") as directory:
+        root = Path(directory).resolve()
+        env = environment(root)
+        source = root / "source.txt"; source.write_text("ORIGINAL\n")
+        pidfile = root / "runtime/fresh/restart-test.pid"
+        client = None
+        stranger = None
+        frozen = None
+        try:
+            def start(text):
+                opened = subprocess.run([str(binary), "--cmd", "session", "open-file", "restart-test", str(source)],
+                                        cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+                assert opened.returncode == 0, opened.stderr
+                attached = Client(binary, root, env, "restart-test")
+                attached.wait_text(b"ORIGINAL")
+                os.write(attached.master, text)
+                attached.wait_text(text)
+                return int(pidfile.read_text()), attached
+
+            # Shared: --unless-shared leaves it running (21); plain --force takes a
+            # SIGTERM checkpoint, so the dirty text comes back.
+            pid, client = start(b"FORCE_SHARED_")
+            result, _ = forced(binary, root, env, "--unless-shared")
+            assert result.returncode == 21, result
+            os.kill(pid, 0)
+            result, report = forced(binary, root, env)
+            assert result.returncode == 0, result.stderr
+            assert report == {"forced": True, "checkpoint": "signal"}, report
+            eventually(lambda: subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0)
+            # The attached terminal is told the backend went away; read its output so it can exit.
+            eventually(lambda: (client.pump(0.05), client.process.poll() is not None)[1])
+            client = None
+            assert session_files(root) == [], session_files(root)
+            assert source.read_text() == "ORIGINAL\n", "A forced restart saved over the original file"
+            client = Client(binary, root, env, "restart-test")
+            opened = subprocess.run([str(binary), "--cmd", "session", "open-file", "restart-test", str(source)],
+                                    cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+            assert opened.returncode == 0, opened.stderr
+            client.wait_text(b"FORCE_SHARED_")
+            client.detach(); client = None
+            print("PASS --force stops a shared backend with a signal checkpoint; --unless-shared leaves it running")
+
+            # Frozen: no handshake (open-location exits 22), SIGTERM can't run, so
+            # SIGKILL ends it and the last recovery save restores the text.
+            pid = int(pidfile.read_text())
+            client = Client(binary, root, env, "restart-test")
+            opened = subprocess.run([str(binary), "--cmd", "session", "open-file", "restart-test", str(source)],
+                                    cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+            assert opened.returncode == 0, opened.stderr
+            client.wait_text(b"FORCE_SHARED_")
+            client.pump(0.5)
+            os.write(client.master, b"frozen_dirty_")
+            client.wait_text(b"frozen_dirty_")
+            client.pump(3)  # one 2-second recovery save
+            client.detach(); client = None
+            os.kill(pid, signal.SIGSTOP); frozen = pid
+            located = subprocess.run([str(binary), "--cmd", "session", "open-location", "restart-test", "-", str(root), "-"],
+                                     cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+            assert located.returncode == 22 and b"restart the editor backend" in located.stderr, located
+            started = time.monotonic()
+            result, report = forced(binary, root, env)
+            assert result.returncode == 0, result.stderr
+            assert report == {"forced": True, "checkpoint": "recovery"}, report
+            assert time.monotonic() - started < 30
+            frozen = None
+            eventually(lambda: subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0)
+            assert session_files(root) == [], session_files(root)
+            client = Client(binary, root, env, "restart-test")
+            opened = subprocess.run([str(binary), "--cmd", "session", "open-file", "restart-test", str(source)],
+                                    cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+            assert opened.returncode == 0, opened.stderr
+            client.wait_text(b"frozen_dirty_")
+            client.detach(); client = None
+            print("PASS --force kills a frozen backend, removes its sockets and restores its recovery save")
+
+            # A PID marker naming a reused PID: that process is never signalled.
+            pid = int(pidfile.read_text())
+            os.kill(pid, signal.SIGKILL)
+            eventually(lambda: subprocess.run(["kill", "-0", str(pid)], capture_output=True).returncode != 0)
+            stranger = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+            pidfile.write_text(str(stranger.pid))
+            result, report = forced(binary, root, env)
+            assert result.returncode == 0, result.stderr
+            assert stranger.poll() is None, "A process that only shared the PID was signalled"
+            assert session_files(root) == [], session_files(root)
+            print("PASS --force never signals a process that only holds the PID marker, and clears stale files")
+        finally:
+            if frozen:
+                try: os.kill(frozen, signal.SIGKILL)
+                except ProcessLookupError: pass
+            if stranger and stranger.poll() is None: stranger.kill(); stranger.wait(timeout=3)
+            if client: client.stop()
+            if pidfile.exists():
+                try:
+                    pid = int(pidfile.read_text())
+                    if stranger is None or pid != stranger.pid: os.kill(pid, signal.SIGKILL)
+                except (ProcessLookupError, ValueError): pass
+
+
 if __name__ == "__main__":
     binary = Path(sys.argv[1]).resolve()
     real_restart(binary)
     legacy_consent(binary)
+    forced_restart(binary)

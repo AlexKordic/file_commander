@@ -14,7 +14,8 @@ enum SheetKind: Identifiable {
   case rename(DialogRequest)
   case extract(DialogRequest)
   case connectSSH
-  case restartEditor
+  /// `reason` explains why the sheet opened on its own (the editor stopped answering).
+  case restartEditor(reason: String?)
   case transferSpeed
   case askpass(AskpassPrompt)
   case welcome
@@ -252,7 +253,7 @@ final class AppController {
     } else if preferences.editorWasOpen && !arguments.contains("--run-explainer") && !arguments.contains("--export-explainer") {
       // The editor comes back as it was left at quit.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
-        if let error = self?.engine.switchToEditor() { self?.engine.reportError(error) }
+        if let error = self?.engine.switchToEditor() { self?.reportEditorError(error) }
       }
     }
   }
@@ -265,6 +266,10 @@ final class AppController {
     }
     git.stop()
     editor.detachAll()
+    // The editor backend checkpoints and stops with the app, so the next launch
+    // starts a fresh one from the installed version. It keeps running if another
+    // client (a terminal File Commander, `fresh -a`) is attached. Never waits.
+    engine.stopEditorForQuit()
     EditorTelemetry.shared.stop()
     engine.stop()
     askpass.stop()
@@ -333,6 +338,23 @@ final class AppController {
 
   /// Runs a command the way a key, a menu item, the palette or an explainer does.
   @discardableResult
+  /// Shows an editor error, or, when the backend runs but won't answer, offers
+  /// Restart Editor Backend with the reason instead of a dead-end message.
+  func reportEditorError(_ error: String) {
+    if engine.takeEditorUnresponsive() {
+      sheet = .restartEditor(reason: error)
+    } else {
+      engine.reportError(error)
+    }
+  }
+
+  /// An engine command (F4, Open in Editor…) may have found the backend unresponsive
+  /// without returning its error here; offer the restart once.
+  func offerEditorRestartIfUnresponsive() {
+    guard engine.takeEditorUnresponsive(), sheet == nil else { return }
+    sheet = .restartEditor(reason: "The editor isn't responding.")
+  }
+
   func run(_ id: String, keyEvent: NSEvent? = nil) -> Bool {
     // A local event monitor may run before NSApp.currentEvent advances.
     // Deduplicate the actual key being routed, rather than a previous event.
@@ -379,6 +401,7 @@ final class AppController {
     }
     let before = engine.focusedSide
     let ran = engine.execute(id)
+    offerEditorRestartIfUnresponsive()
     // The keyboard goes with the focused pane, unless a text field is being edited.
     if engine.focusedSide != before, !filesHidden, let table = listing(engine.focusedSide), let window = table.window,
        window.firstResponder is ListingTableView || !(window.firstResponder is NSText) {
@@ -411,7 +434,7 @@ final class AppController {
     case "Help": paletteMode = .help
     case "TransferSpeed": sheet = .transferSpeed
     case "ConnectSSH": sheet = .connectSSH
-    case "RestartEditor": sheet = .restartEditor
+    case "RestartEditor": sheet = .restartEditor(reason: nil)
     case "SimulateCrash": tutorial.simulateCrash()
     case "RunScript": runScript("")
     case "ShowGit": toggleGit()
@@ -548,7 +571,7 @@ final class AppController {
     gitShown = false
     git.hidden()
     if target == .editor {
-      if let error = engine.switchToEditor() { engine.reportError(error) }
+      if let error = engine.switchToEditor() { reportEditorError(error) }
       return
     }
     var instant = Transaction()

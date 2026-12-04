@@ -16,7 +16,7 @@ are in [doc/dev/building.md](../doc/dev/building.md) and licenses in
 | Boost.Filesystem | Modified subtree `boost/filesystem` in the FC repository | The same FC commit |
 | FTXUI (FC fork) | `https://github.com/AlexKordic/FTXUI.git`, branch `fc-integration` | `ff94e7a1008d41e11ce040702654eed6aff1e52c` |
 | LuaJIT | `https://github.com/LuaJIT/LuaJIT.git` | `233ad24035944ece5367157e824e8357df3417d9` |
-| Fresh (FC fork) | `https://github.com/sinelaw/fresh.git` plus `dependencies/fresh-fc.bundle`; also branch `fc_main` of `https://github.com/AlexKordic/fresh` | `03563736b55a8d9b4f7a8a8ebc0da174c3d53b39` on upstream base `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`; bundle SHA-256 `ba83c413a3f68fd42d3840a429e3d6dd55748226d0cd8f12315378fa8951f416` |
+| Fresh (FC fork) | `https://github.com/sinelaw/fresh.git` plus `dependencies/fresh-fc.bundle`; also branch `fc_main` of `https://github.com/AlexKordic/fresh` | `07caa1fe348610880541e990d2849920da59b4bc` on upstream base `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`; bundle SHA-256 `1dc4ed57db254b6cc40620f462b3d7ae546c482c383a95772e291d1073af5ca3` |
 | 7-Zip | `dependencies/7zip-26.04-src.tar.xz` in the FC repository, as published at `https://www.7-zip.org/a/7z2604-src.tar.xz` and in the `26.04` release of `https://github.com/ip7z/7zip` | 26.04; archive SHA-256 `9691944c0fe0d01bb49373a704fb983fd33bc98b1738695179dfbf99ac1734f6`; source fingerprint `8fc7a9e48cdd4fe7fa24adefb3f0b7c99633139801f38aa51e6fe2cd3a5ec099` over 1111 files |
 
 FTXUI and Fresh carry FC changes; LuaJIT and Boost come from their public
@@ -50,7 +50,7 @@ pinned revision is FC's fork of it:
   `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40
   upstream commits. It includes the upstream fix that makes daemon sessions run
   the shared editor tick, so recovery saves happen in the background.
-- **Pinned revision** (`revision`): `03563736b55a8d9b4f7a8a8ebc0da174c3d53b39`, the base plus FC's commits on the `fc_main` branch.
+- **Pinned revision** (`revision`): `07caa1fe348610880541e990d2849920da59b4bc`, the base plus FC's commits on the `fc_main` branch.
 - **Bundle** (`fresh-fc.bundle`): a Git bundle holding exactly the commits from
   the base to the pinned revision, with the branch head
   `refs/heads/fc_main`. It needs a clone that already contains the
@@ -85,8 +85,9 @@ source tree.
   recovery before a client detaches.
 - Keep full unsaved snapshots when source files change or disappear.
 - Stop a daemon this client spawned if it misses the startup deadline.
-- Add `prepare-restart`: restart the backend only after it confirms a
-  checkpoint of tabs and unsaved text.
+- Add `prepare-restart`: restart the backend only after it confirms a checkpoint of tabs and unsaved text. With `--force` it never gives up: a backend that doesn't answer gets SIGTERM (it saves, then exits) and then SIGKILL, signalled only after its owner and arguments prove it is this session's server; `--unless-shared` leaves a backend that other clients use running.
+- Raise the server's open-file limit at startup, keep a few descriptors in reserve for a last checkpoint, and report running out of them in the log and status bar. Upgrade `notify` to 9.0, whose kqueue backend no longer adds a recursive watch for each change in a directory watched non-recursively.
+- Exit `open-location` and `ensure` with 22 when the backend accepts a connection but never completes the handshake.
 - Add `open-location`: route opens by SSH endpoint and workspace root inside
   one backend, keeping dirty local tabs. Remote workspaces use Fresh's own
   remote agent over SSH and can reuse FC's SSH control socket.
@@ -166,7 +167,7 @@ bundle at `share/file-commander/fresh-fc.bundle`:
 
 ```sh
 BASE=b10f9084f5eae571e9b8dac1a0f3694384bcb53d   # git.fresh.base_revision
-REV=03563736b55a8d9b4f7a8a8ebc0da174c3d53b39    # git.fresh.revision
+REV=07caa1fe348610880541e990d2849920da59b4bc    # git.fresh.revision
 BUNDLE=/path/to/share/file-commander/fresh-fc.bundle
 git clone --no-checkout https://github.com/sinelaw/fresh.git fresh
 git -C fresh cat-file -e "$BASE^{commit}"       # the clone must contain the base

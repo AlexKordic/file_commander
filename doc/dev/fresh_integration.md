@@ -24,7 +24,7 @@ recovery. FC never closes a tab or writes a file on the editor's behalf.
 
 ## Pinned revision
 
-FC builds Fresh from revision `03563736b55a8d9b4f7a8a8ebc0da174c3d53b39` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
+FC builds Fresh from revision `07caa1fe348610880541e990d2849920da59b4bc` on the `fc_main` branch of the FC fork. Its upstream base is `b10f9084f5eae571e9b8dac1a0f3694384bcb53d`, which is Fresh 0.5.2 plus 40 upstream commits; FC's integration commits sit on top. The pinned Rust toolchain is 1.95 (`rust-toolchain.toml` in the Fresh checkout). `dependencies.json` holds the authoritative values. The fork's changes, the bundle and the source-reconstruction steps are described in [dependencies/README.md](../../dependencies/README.md); licensing is in [THIRD_PARTY_NOTICES.md](../../THIRD_PARTY_NOTICES.md).
 
 A backend at this revision reports IPC protocol 4, FC integration level 1, the
 `fc_restart` and `fc_locations` capabilities, and, for an FC session, its scene
@@ -167,14 +167,12 @@ current value (see [Switch key](#switch-key)).
 
 | Kind | Commands | stdin | stdout and stderr | Time limit |
 | --- | --- | --- | --- | --- |
-| Noninteractive | `open-location`, `prepare-restart` | `/dev/null` | Captured; up to 8 KiB becomes the error text | 25 s |
+| Noninteractive | `open-location`, `ensure` | `/dev/null` | Captured; up to 8 KiB becomes the error text | 25 s |
+| Noninteractive | `prepare-restart --force` | `/dev/null` | Captured; up to 8 KiB becomes the error text | 45 s |
+| Detached, not waited for | `prepare-restart --force --unless-shared` on app quit | `/dev/null` | `/dev/null` | None (Fresh's own waits) |
 | Interactive | `-a` (attach) | FC's terminal | FC's terminal | None |
 
-Noninteractive commands run in their own process group. Their stdin is
-`/dev/null` because upstream Fresh may attach automatically when stdin is a
-terminal; only FC's explicit attach may own the terminal. When the 25-second
-limit expires, FC sends `SIGKILL` to that process group and reports exit 124.
-The backend is unaffected because Fresh starts it in its own Unix session.
+Noninteractive commands run in their own process group. Their stdin is `/dev/null` because upstream Fresh may attach automatically when stdin is a terminal; only FC's explicit attach may own the terminal. When its time limit expires, FC sends `SIGKILL` to that process group and reports exit 124. The backend is unaffected because Fresh starts it in its own Unix session. The macOS app runs `prepare-restart` off its main thread, so a long forced restart doesn't freeze the window.
 
 Before an attach, FC checkpoints its own `workspace.json` and hands the
 terminal back to normal I/O; it resumes its UI when the client exits. If FC is
@@ -187,7 +185,7 @@ told to shut down while a client runs, it sends that client `SIGTERM`, then
 fresh --cmd session open-location <id> <target> <root> <control-path> [files...]
 fresh -a <id>
 fresh --cmd session ensure <id>
-fresh --cmd session prepare-restart <id> [--allow-legacy-checkpoint]
+fresh --cmd session prepare-restart <id> [--allow-legacy-checkpoint] [--force [--unless-shared]]
 ```
 
 `open-location` starts the backend if needed, then routes a location to its
@@ -236,7 +234,9 @@ shrink the editor someone is looking at.
 | 0 | `prepare-restart` | The old backend has stopped, or was not running. |
 | 0 | `ensure` | The backend runs; stdout names its scene socket or `null`. |
 | 0 | `-a` | The client detached or the editor quit. |
-| 20 | `prepare-restart` | The backend cannot confirm a restart checkpoint. Nothing was stopped; FC asks for legacy consent. Returned only without `--allow-legacy-checkpoint`. |
+| 20 | `prepare-restart` | The backend cannot confirm a restart checkpoint. Nothing was stopped; FC asks for legacy consent. Returned only without `--allow-legacy-checkpoint` and without `--force`. |
+| 21 | `prepare-restart --force --unless-shared` | Another client (a terminal, a browser, a native window) is attached, so the backend keeps running. |
+| 22 | `open-location`, `ensure` | The backend runs but won't complete a handshake: it closed the connection or never answered. The macOS app offers **Restart Editor Backend** with the message instead of a dead-end error. |
 | 124 | FC | FC killed a noninteractive command after 25 s. |
 | 126, 127 | `/bin/sh` | The binary is not executable, or was not found. |
 | 128 + N | FC | The command was killed by signal N. |
@@ -1841,12 +1841,15 @@ size still grows with the text explicitly retained for recovery.
 
 | Bound | Enforced by | On expiry |
 | --- | --- | --- |
-| 25 s for each noninteractive command, including all of Fresh's waits below | FC | `SIGKILL` to the command's process group; exit 124 |
+| 25 s for each noninteractive command (45 s for `prepare-restart --force`), including all of Fresh's waits below | FC | `SIGKILL` to the command's process group; exit 124 |
 | 2 s for the identity lock | FC | `Editor identity is busy; try again` |
 | 10 s for the backend startup lock (`<id>.start.lock` in Fresh's socket directory) | Fresh client | Error |
 | 10 s for a backend this client spawned to become ready | Fresh client | `SIGKILL` to that spawned backend only, so a late start cannot replace a retry's sockets; error naming its log |
-| 10 s for each handshake or acknowledgement read | Fresh client | Error |
-| 10 s for the old backend to exit after `prepare-restart` | Fresh client | Error; the backend is never force-killed |
+| 10 s for each handshake or acknowledgement read (5 s for a handshake under `--force`) | Fresh client | Error (exit 22 for `open-location` and `ensure`); under `--force`, the next step of the escalation |
+| 10 s for the old backend to exit after `prepare-restart` (5 s under `--force`) | Fresh client | Error; under `--force`, `SIGTERM` |
+| 3 s of retries while a forced restart is refused because another client is attached | Fresh client | `--unless-shared`: exit 21; otherwise `SIGTERM` |
+| 8 s for a verified backend to exit after `SIGTERM` | Fresh client | `SIGKILL` |
+| 2 s for it to exit after `SIGKILL` | Fresh client | Error naming the PID |
 | None for interactive editing (`-a`) or a connected scene client | | |
 
 ## Session data isolation
@@ -1915,38 +1918,90 @@ with no switch key. The parser is `fc_switch_key` in Fresh's
 
 The palette command **Restart editor backend** (`restart_editor_backend`, no
 default key) replaces a running backend with one started from the binary FC
-resolves now. Its dialog starts with Cancel focused.
+resolves now. Its dialog starts with Cancel focused. The macOS app also opens
+it on its own, with the reason, when `open-location` or `ensure` exits 22.
 
-1. FC runs `prepare-restart <id>`.
-2. The client takes the startup lock and probes the backend. If it is not
-   running, the client removes stale sockets and exits 0. If its socket exists
-   but cannot be reached, it fails.
-3. **Current backend** (protocol 4, `fc_integration` 1, `fc_restart`): the
-   client asks it to restart. The backend refuses, and keeps running, unless
-   this client is the only one attached and workspace persistence,
-   `restore_previous_session` and recovery are all enabled. Otherwise it
-   rewrites every unsaved and untitled snapshot, saves workspace state,
-   confirms with `Restart checkpoint saved`, and exits.
-4. **Older backend** that cannot confirm a checkpoint (a protocol-4 backend
+FC always runs `prepare-restart <id> --force`: the user asked for a restart, so
+a backend that is frozen, out of file descriptors or shared is stopped anyway.
+Without `--force` (the earlier contract, still available) the command never
+signals a backend.
+
+1. The client takes the startup lock and probes the backend. If it is not
+   running, the client removes stale sockets and exits 0.
+2. **Graceful.** A current backend (protocol 4, `fc_integration` 1,
+   `fc_restart`) is asked to restart. It rewrites every unsaved and untitled
+   snapshot, saves workspace state, confirms with `Restart checkpoint saved`,
+   and exits. It refuses, and keeps running, unless this client is the only
+   one attached and workspace persistence, `restore_previous_session` and
+   recovery are all enabled. A refusal because another client is attached is
+   retried for 3 s, so a window that detached a moment ago doesn't count.
+3. **Forced** (`--force`, when step 2 fails for any reason: no handshake, a
+   refusal, no confirmation, no exit within 5 s). With `--unless-shared` a
+   refusal because another client is attached ends here instead, with exit 21.
+   - The client finds the backend: every process of this user whose executable
+     name starts with `fresh` and whose arguments include `--server` and
+     `--session-name <id>` (macOS `KERN_PROCARGS2`, Linux
+     `/proc/<pid>/cmdline`). The PID marker is not trusted, because a PID can
+     be reused; a process that only holds the marker is never signalled.
+   - It sends `SIGTERM`. A current backend's main loop then takes the same
+     restart checkpoint as step 2, writes `<id>.restart-checkpoint`
+     (`{"pid":N,"saved":true}`) next to its PID marker, and exits through its
+     normal shutdown. Before checkpointing it raises its descriptor limit and
+     releases its reserved descriptors, so a backend that ran out of files can
+     still save.
+   - A backend still alive after 8 s gets `SIGKILL`; one alive 2 s after that
+     is reported by PID and nothing else is removed.
+   - The client removes the session's sockets, the compatibility aliases
+     (dangling ones too) in the runtime and legacy directories, the PID
+     marker, the scene socket, the marker file and the killed process's local
+     control socket. The startup lock stays.
+4. With `--force` the client prints one JSON line,
+   `{"forced":bool,"checkpoint":"…"}`, and exits 0. `checkpoint` is
+   `confirmed` (step 2), `signal` (saved on `SIGTERM`), `recovery` (killed; the
+   backend's last periodic recovery save, at most `auto_recovery_save_interval_secs`
+   old, restores) or `none` (nothing was running). After `recovery` the app
+   says that text typed in the backend's last few seconds may be missing.
+5. **Older backend** that cannot confirm a checkpoint (a protocol-4 backend
    with FC integration but without `fc_restart`, or the earlier 0.2.3-based
-   integration, which answers protocol 4 with a version mismatch): the client
-   exits 20 without stopping it. FC shows a second confirmation warning that
-   recent edits may be lost. Only if the user agrees does FC rerun the command
-   with `--allow-legacy-checkpoint`, which sends a plain quit (over protocol 2
-   for 0.2.3) and relies on that backend's last checkpoint. Consent applies to
-   that dialog only and is reset when it reopens.
-5. A backend without FC integration is refused: the user must save and quit
-   it.
-6. After a quit or restart request, the client waits up to 10 seconds for the
-   backend to exit, and fails if the PID changes meanwhile. It never signals a
-   live backend or removes its sockets.
-7. On exit 0, FC closes the dialog and runs `fresh -a <id>`. That starts a new
-   backend, which restores the workspace and unsaved text from the private
-   data directory.
+   integration, which answers protocol 4 with a version mismatch): without
+   `--force` the client exits 20 without stopping it, and FC asks for consent
+   before rerunning with `--allow-legacy-checkpoint`, which sends a plain quit.
+   With `--force` it is stopped by step 3.
+6. On exit 0, FC closes the dialog and attaches (`fresh -a <id>` in the
+   terminal interface, the scene in the app). That starts a new backend, which
+   restores the workspace and unsaved text from the private data directory.
 
 Undo history is not checkpointed, and processes running in Fresh's embedded
 terminals are not carried over. Restart never saves unsaved text to source
 files.
+
+### On app quit
+
+When the macOS app quits it detaches its window and starts
+`prepare-restart <id> --force --unless-shared` detached, in its own session
+with no output, and doesn't wait for it. A backend no other client uses
+checkpoints and stops, so the next launch starts one from the installed
+version and restores the workspace and unsaved text. A backend a terminal File
+Commander or `fresh -a` is attached to keeps running (exit 21). The terminal
+interface doesn't stop the backend when it exits.
+
+### Descriptor limit
+
+A backend started by the macOS app inherits the app's soft `RLIMIT_NOFILE`,
+which launchd sets to 256. At startup the backend raises its soft limit to
+`min(hard limit, kern.maxfilesperproc, 65536)` and logs the result, and keeps 8
+descriptors in reserve for a last checkpoint. If `accept` or a checkpoint still
+fails with `EMFILE`, it tries to raise the limit again and, once a minute, logs
+an error with the open and allowed counts and says in its status bar that
+saving and recovery are failing. Its log writer keeps its lock file open, so
+the log itself doesn't go silent when the process runs out.
+
+Before notify 9.0.0, the kqueue backend Fresh uses on macOS turned the
+non-recursive watch on the working directory (environment detection) into
+recursive watches on one child per change in that directory, one descriptor per
+file, until a long-running backend reached 256 and stopped accepting
+connections ("Editor closed location handshake"). Fresh now uses notify 9.0.0,
+which keeps non-recursive watches non-recursive.
 
 ## Legacy checkpoint import
 

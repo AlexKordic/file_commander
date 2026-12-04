@@ -157,7 +157,7 @@ struct EditorSettings: View {
         }
       }
       Section {
-        Button("Restart Editor Backend…") { app.sheet = .restartEditor }
+        Button("Restart Editor Backend…") { app.sheet = .restartEditor(reason: nil) }
       }
     }
     .formStyle(.grouped)

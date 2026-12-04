@@ -64,7 +64,7 @@ const std::vector<AppCommand> kCommands = {
   {"show_git", "Show Git", "Window", "global", "ShowGit", "Shift+F10", "Ctrl+Cmd+G", "Shows the Git view for the focused folder's repository; again goes back."},
   {"switch_editor_prev", "Switch to Editor (Alternative)", "Window", "global", "", "Ctrl+Y", "", "Alternative key for switching to the editor."},
   {"switch_editor_next", "Switch to Editor (Second Alternative)", "Window", "global", "", "Ctrl+U", "", "Alternative key for switching to the editor."},
-  {"restart_editor_backend", "Restart Editor Backend…", "Window", "global", "RestartEditor", "", "", "Restarts the editor after upgrading Fresh; unsaved text survives."},
+  {"restart_editor_backend", "Restart Editor Backend…", "Window", "global", "RestartEditor", "", "", "Restarts the editor after upgrading Fresh or when it stops answering; unsaved text survives."},
   {"transfer_speed", "Transfer Speed…", "Transfers", "global", "TransferSpeed", "", "", "Limits the speed of copies and moves, even while they run."},
   {"git_back", "Back", "Go", "git", "git_back", "Ctrl+[", "Cmd+[", "Goes back to what was selected before."},
   {"git_forward", "Forward", "Go", "git", "git_forward", "Ctrl+]", "Cmd+]", "Goes forward again after Back."},

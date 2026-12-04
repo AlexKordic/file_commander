@@ -836,7 +836,7 @@ final class GitController {
       app.flash("\(path) is not in the working tree")
       return
     }
-    if let error = app.engine.openFileInEditor(full, side: app.engine.focusedSide) { app.engine.reportError(error) }
+    if let error = app.engine.openFileInEditor(full, side: app.engine.focusedSide) { app.reportEditorError(error) }
     _ = line  // Opening at the line needs Fresh's open-location to take a line (spec 20.5, item 7).
   }
 

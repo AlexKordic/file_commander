@@ -74,8 +74,8 @@ fc_core              unchanged                     locations, plans, jobs, journ
   `KbEditClick` messages, and steps aside for Fresh's own small dialogs (unsaved-changes
   confirmation, the binding edit dialog).
   `EditorController` is the one interface explainers use for either editor.
-  Restart Editor Backend disconnects first, because Fresh restarts only with
-  no client.
+  Restart Editor Backend disconnects first, because Fresh restarts gracefully only with
+  no client; the forced restart runs off the main actor (`Engine.restartEditor` is async).
 - **One window.** `MainWindow` keeps the panes and `EditorPane` (which places
   `EditorController.view`, the native editor's or the terminal's) on top of
   each other and shows one; both stay in the hierarchy, so the panes keep

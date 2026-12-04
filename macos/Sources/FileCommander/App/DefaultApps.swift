@@ -279,7 +279,7 @@ extension AppController {
         DispatchQueue.main.async { Engine.shared.reportError(text) }
       }
     }
-    if !plan.toEditor.isEmpty, let error = engine.openFilesInEditor(plan.toEditor.map(\.path)) { engine.reportError(error) }
+    if !plan.toEditor.isEmpty, let error = engine.openFilesInEditor(plan.toEditor.map(\.path)) { AppController.shared.reportEditorError(error) }
     if !plan.noApp.isEmpty {
       let names = plan.noApp.map(\.lastPathComponent)
       let shown = names.count > 2 ? "\(names[0]) and \(names.count - 1) more" : names.joined(separator: " and ")

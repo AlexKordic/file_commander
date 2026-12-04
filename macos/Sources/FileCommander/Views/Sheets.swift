@@ -15,7 +15,7 @@ struct SheetHost: View {
     case .rename(let request): RenameSheet(request: request)
     case .extract(let request): ExtractSheet(request: request)
     case .connectSSH: ConnectSheet()
-    case .restartEditor: RestartEditorSheet()
+    case .restartEditor(let reason): RestartEditorSheet(reason: reason)
     case .transferSpeed: TransferSpeedView(inPopover: false).padding(20).frame(width: 380)
     case .askpass(let prompt): AskpassSheet(prompt: prompt)
     case .welcome: WelcomeSheet()
@@ -581,32 +581,51 @@ enum SSHConfig {
 
 struct RestartEditorSheet: View {
   @Environment(AppController.self) private var app
-  @State private var message = "Fresh saves its recovery data, stops, and starts again with the new version. Unsaved text survives."
+  /// Why the sheet opened on its own, shown above the usual explanation.
+  let reason: String?
+  @State private var message: String
   @State private var needsLegacy = false
+  @State private var busy = false
+
+  init(reason: String? = nil) {
+    self.reason = reason
+    let usual = "Fresh saves its unsaved text, stops, and starts again with the new version. If it doesn't respond, it is stopped anyway."
+    _message = State(initialValue: reason.map { "\($0)\n\n\(usual)" } ?? usual)
+  }
 
   var body: some View {
     SheetFrame(title: "Restart Editor Backend?", subtitle: message, width: 440) {
-      EmptyView()
+      if busy { ProgressView().controlSize(.small) }
     } buttons: {
-      Button("Cancel") { app.sheet = nil }.keyboardShortcut(.cancelAction)
-      Button(needsLegacy ? "Import and Restart" : "Restart", action: restart).keyboardShortcut(.defaultAction)
+      Button("Cancel") { app.sheet = nil }.keyboardShortcut(.cancelAction).disabled(busy)
+      Button(needsLegacy ? "Import and Restart" : "Restart", action: restart).keyboardShortcut(.defaultAction).disabled(busy)
         .explainerAnchor("sheet.restart.confirm", action: restart)
     }
   }
 
   private func restart() {
-    // Fresh restarts only with no other client attached, the app's editor included.
+    guard !busy else { return }
+    busy = true
+    message = "Stopping the editor…"
+    // The backend is asked to restart with no other client attached, the app's editor included.
     app.editor.detachAll()
-    let result = app.engine.restartEditor(allowLegacy: needsLegacy)
-    switch result.status {
-    case 0:
-      app.sheet = nil
-      if let error = app.engine.switchToEditor() { app.engine.reportError(error) }
-    case 1:
-      needsLegacy = true
-      message = "The editor has a checkpoint from an older version. Import it and restart?"
-    default:
-      message = result.error.isEmpty ? "The restart failed." : result.error
+    Task { @MainActor in
+      let result = await app.engine.restartEditor(allowLegacy: needsLegacy)
+      busy = false
+      switch result.status {
+      case 0:
+        app.sheet = nil
+        if let error = app.engine.switchToEditor() {
+          app.reportEditorError(error)
+        } else if result.checkpoint == "recovery" {
+          app.engine.reportError("The editor wasn't responding, so it was stopped. Text typed in its last few seconds may be missing.")
+        }
+      case 1:
+        needsLegacy = true
+        message = "The editor has a checkpoint from an older version. Import it and restart?"
+      default:
+        message = result.error.isEmpty ? "The restart failed." : result.error
+      }
     }
   }
 }

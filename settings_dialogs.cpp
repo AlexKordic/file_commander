@@ -246,7 +246,7 @@ RestartEditorDialog::RestartEditorDialog(std::function<void()> close,
       content.push_back(paragraph("Cancel to save and quit the old editor first, or choose Restart to continue."));
     } else {
       content.push_back(paragraph("Checkpoint editor tabs and unsaved text, then reopen with the installed editor version."));
-      content.push_back(paragraph("File contents are not saved to their original paths. Restart is canceled if checkpointing fails."));
+      content.push_back(paragraph("File contents are not saved to their original paths. An editor that doesn't answer is stopped anyway; it comes back from its last recovery save."));
     }
     if (!error.empty()) content.push_back(paragraph(error) | color(Color::Red));
     content.push_back(separator());

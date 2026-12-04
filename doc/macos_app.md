@@ -212,7 +212,7 @@ it with Mac controls:
   status bar names it.
 - **Links**: `⌘`-click a link in a composed Markdown page to follow it: web pages open in your browser, Markdown and other text files in the editor, other files in their apps. See [Markdown Compose](editor.md#markdown-compose).
 
-Window › Restart Editor Backend restarts Fresh after an upgrade. **Show the
+Window › Restart Editor Backend restarts Fresh after an upgrade, or when it stops answering; the app offers it by itself then. Quitting the app stops the editor after it saves its unsaved text, so the next launch starts the installed version. **Show the
 editor as a terminal** (Settings › Editor) runs Fresh's terminal interface in a
 terminal view in the same place instead; File Commander does that by itself for
 a Fresh that can't be drawn natively, such as an older version set in

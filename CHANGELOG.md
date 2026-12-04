@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Restart Editor Backend no longer gives up: an editor that doesn't answer, is out of file descriptors or is shared is asked to save its unsaved text and stop, and killed after 8 seconds if it can't; only that session's editor process is ever signalled. The macOS app offers the restart by itself when the editor stops answering, and stops the editor when it quits, unless another client is attached, so the next launch uses the installed version.
+- Fixed the editor backend running out of file descriptors after hours of work in a folder that changes (it then refused every connection with "Editor closed location handshake"): Fresh now uses notify 9, raises its open-file limit at startup, and keeps logging and saving when it runs out.
+
 ## 1.1.0 — 2026-11-09
 
 - Native Markdown Compose is enabled by default, with proportional typography,

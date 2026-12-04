@@ -55,7 +55,7 @@ extension GitController {
     guard id != 0 else { return }
     followUps[id] = { [weak self] result in
       guard let self, let app = self.app, result.ok else { return }
-      if let error = app.engine.openFileInEditor(file.path, side: app.engine.focusedSide) { app.engine.reportError(error) }
+      if let error = app.engine.openFileInEditor(file.path, side: app.engine.focusedSide) { app.reportEditorError(error) }
     }
     track(id, "Opening \(path) as of \(oid.prefix(7))…")
   }

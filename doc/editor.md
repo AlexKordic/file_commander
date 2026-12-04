@@ -92,11 +92,9 @@ rebuilding or upgrading Fresh:
 2. Confirm. Fresh saves its recovery data, stops, and starts again with the new
    version, with the same tabs and unsaved text.
 
-The dialog defaults to **Cancel**. If the running editor is an older version
-that can't confirm it saved everything, FC asks a second time and warns that
-recent edits may be lost; you can cancel, save in the editor, and try again.
-FC never force-kills the editor. Other attached editor windows must be closed
-first.
+The dialog defaults to **Cancel**. If the editor doesn't answer, or another editor window is attached, it is stopped anyway: it's asked to save its unsaved text and quit, and after 8 seconds it's killed. A killed editor comes back from its last recovery save, made every 2 seconds, so at most the last few seconds of typing can be missing, and FC says so when that happens. Only the editor process of this File Commander session is ever stopped.
+
+The macOS app offers this restart by itself when the editor stops answering (for example "Editor closed location handshake"). It also stops the editor when you quit the app, after saving its unsaved text, so the next launch starts the installed version; an editor that a terminal File Commander or `fresh -a` is attached to keeps running.
 
 ## Using another Fresh binary
 
